@@ -22,6 +22,8 @@
     close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
     expand: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z',
     block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8z',
+    more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+    info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
     logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5-5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z'
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name]}"/></svg>`;
@@ -30,8 +32,12 @@
   const S = {
     session: null, items: [], queue: [], history: [], lastSync: 0,
     view: 'shop', search: '', cartOpen: false, syncing: false, syncError: '',
-    online: navigator.onLine, authError: false
+    online: navigator.onLine, authError: false,
+    shopFolded: new Set(readSet('spesa.shopFolded')), catOpen: new Set(readSet('spesa.catOpen'))
   };
+  function readSet(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; }
+  }
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -100,7 +106,10 @@
     if (navigator.vibrate) navigator.vibrate(12);
     const commit = () => {
       change(id, 'status', target);
-      const msg = target === 'done' ? `${it.item}: preso` : `${it.item}: di nuovo da comprare`;
+      const left = viewItems().filter((i) => i.aisle === it.aisle && i.status !== 'done' && String(i.id) !== String(id)).length;
+      const msg = target === 'done'
+        ? (left ? `${it.item}: preso` : `✓ ${splitAisle(it.aisle)[1]} finita!`)
+        : `${it.item}: di nuovo da comprare`;
       snack(msg, 'Annulla', () => change(id, 'status', it.status));
     };
     if (rowEl && target === 'done' && S.view === 'shop') {
@@ -207,20 +216,54 @@
     });
   }
 
-  function qtyBadge(i) {
-    return i.qty ? `<span class="qty">×${esc(i.qty)}</span>` : icon('edit');
+  // "🥬 Frutta e verdura" -> ["🥬", "Frutta e verdura"]
+  function splitAisle(a) {
+    const m = String(a || '').match(/^(\p{Extended_Pictographic}️?)\s*(.*)$/u);
+    return m ? [m[1], m[2]] : ['🛒', a || 'Altro'];
+  }
+  const aisleIndex = (a) => Math.max(0, aisles(S.items).indexOf(a)) % 6;
+
+  // Collapsed aisles. Shop: open unless folded. Catalogue: folded unless opened.
+  function isFolded(a) {
+    if (S.view === 'catalogue' && norm(S.search)) return false;
+    return S.view === 'catalogue' ? !S.catOpen.has(a) : S.shopFolded.has(a);
+  }
+  function toggleAisle(a) {
+    const set = S.view === 'catalogue' ? S.catOpen : S.shopFolded;
+    if (set.has(a)) set.delete(a); else set.add(a);
+    try {
+      localStorage.setItem('spesa.shopFolded', JSON.stringify([...S.shopFolded]));
+      localStorage.setItem('spesa.catOpen', JSON.stringify([...S.catOpen]));
+    } catch (e) { /* private mode: fine */ }
+    render();
+  }
+
+  function aisleHead(a, countHtml) {
+    const [emoji, name] = splitAisle(a);
+    const folded = isFolded(a);
+    return `<button class="aisle-head" data-act="aisle" data-aisle="${esc(a)}" aria-expanded="${!folded}">
+      <span class="aisle-emoji" aria-hidden="true">${emoji}</span><span class="aisle-name">${esc(name)}</span>
+      ${countHtml}<span class="chev">${icon('expand')}</span></button>`;
+  }
+
+  // Right-hand column: quantity (or "…" when none). Tapping it opens the item panel.
+  function qtyCell(i) {
+    const inner = i.qty ? `<span class="qty"><span class="qty-num">${esc(i.qty)}</span><span class="qty-x">pz</span></span>` : `<span class="qty-none">${icon('more')}</span>`;
+    return `<button class="row-qty" data-act="edit" aria-label="Quantità e nota: ${esc(i.item)}">${inner}</button>`;
+  }
+
+  function rowText(i) {
+    return `<span class="row-text"><span class="name">${esc(i.item)}${i.pending ? '<span class="pending-dot" title="Da inviare"></span>' : ''}</span>
+      ${i.note ? `<span class="note">${icon('info')}<span>${esc(i.note)}</span></span>` : ''}
+      ${i.status === 'missing' ? `<span class="chip">${icon('block')}Non c'era</span>` : ''}</span>`;
   }
 
   function shopRow(i) {
     const cls = ['row', i.status === 'done' ? 'is-done' : '', i.status === 'missing' ? 'is-missing' : ''].join(' ');
-    const missing = i.status === 'missing' ? `<span class="chip">${icon('block')}Non c'era</span>` : '';
     return `<li><div class="${cls}" data-id="${esc(i.id)}">
-      <button class="row-edit" data-act="edit" aria-label="Modifica ${esc(i.item)}">${qtyBadge(i)}</button>
       <button class="row-main" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(i.item)}${i.status === 'done' ? ', preso' : ''}">
-        <span class="row-text"><span class="name">${esc(i.item)}${i.pending ? '<span class="pending-dot" title="Da inviare"></span>' : ''}</span>
-        ${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}${missing}</span>
-        <span class="check">${icon('check')}</span>
-      </button></div></li>`;
+        <span class="check">${icon('check')}</span>${rowText(i)}
+      </button>${qtyCell(i)}</div></li>`;
   }
 
   function shopView() {
@@ -233,19 +276,19 @@
     const total = needed.length + cart.length;
     let html = total ? `<div class="progress" aria-hidden="true"><div style="width:${Math.round((cart.length / total) * 100)}%"></div></div>` : '';
     if (!needed.length) {
-      html += `<div class="empty"><div class="big">✅</div><h2>Tutto preso</h2><p>Niente da comprare. Aggiungi prodotti dal Catalogo.</p>
+      html += `<div class="empty"><div class="big">🎉</div><h2>Tutto preso!</h2><p>Niente da comprare. Aggiungi prodotti dal Catalogo.</p>
         <button class="btn tonal" data-go="catalogue">${icon('list')}Apri il Catalogo</button></div>`;
     }
     for (const a of aisles(needed)) {
       const rows = needed.filter((i) => i.aisle === a);
       rows.sort((x, y) => (x.status === 'missing') - (y.status === 'missing'));
-      html += `<section class="aisle"><div class="aisle-head">${esc(a || 'Altro')}<span class="count">${rows.length}</span></div>
+      html += `<section class="aisle c${aisleIndex(a)} ${isFolded(a) ? 'folded' : ''}">${aisleHead(a, `<span class="count">${rows.length}</span>`)}
         <ul class="rows">${rows.map(shopRow).join('')}</ul></section>`;
     }
     if (cart.length) {
       html += `<button class="cart-toggle ${S.cartOpen ? 'open' : ''}" data-act="cart">${icon('cart')}<span>Nel carrello (${cart.length})</span>${icon('expand')}</button>`;
       if (S.cartOpen) {
-        html += `<section class="aisle"><ul class="rows">${cart.map(shopRow).join('')}</ul></section>`;
+        html += `<section class="aisle cart"><ul class="rows">${cart.map(shopRow).join('')}</ul></section>`;
       }
     }
     return html;
@@ -266,17 +309,14 @@
     for (const a of aisles(match)) {
       const rows = match.filter((i) => i.aisle === a);
       const inList = rows.filter((i) => i.status !== 'done').length;
-      html += `<section class="aisle"><div class="aisle-head">${esc(a || 'Altro')}<span class="count">${inList}/${rows.length}</span></div><ul class="rows">` +
+      const count = inList ? `<span class="count">${inList} in lista</span>` : '';
+      html += `<section class="aisle c${aisleIndex(a)} ${isFolded(a) ? 'folded' : ''}">${aisleHead(a, count)}<ul class="rows">` +
         rows.map((i) => {
           const on = i.status !== 'done';
           return `<li><div class="row ${on ? 'in-list' : ''}" data-id="${esc(i.id)}">
-            <button class="row-edit" data-act="edit" aria-label="Modifica ${esc(i.item)}">${qtyBadge(i)}</button>
             <button class="row-main" data-act="toggle" aria-pressed="${on}" aria-label="${esc(i.item)}${on ? ', in lista' : ''}">
-              <span class="row-text"><span class="name">${esc(i.item)}${i.pending ? '<span class="pending-dot"></span>' : ''}</span>
-              ${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}
-              ${i.status === 'missing' ? `<span class="chip">${icon('block')}Non c'era</span>` : ''}</span>
-              <span class="check">${icon(on ? 'check' : 'add')}</span>
-            </button></div></li>`;
+              <span class="check">${icon(on ? 'check' : 'add')}</span>${rowText(i)}
+            </button>${qtyCell(i)}</div></li>`;
         }).join('') + '</ul></section>';
     }
     return html + '</div>';
@@ -549,6 +589,7 @@
         case 'toggle': return catalogueToggle(id);
         case 'edit': return editSheet(id);
         case 'cart': S.cartOpen = !S.cartOpen; return render();
+        case 'aisle': return toggleAisle(b.dataset.aisle);
         case 'new': return newItemSheet(b.dataset.name);
         case 'clear-search': S.search = ''; S.focusSearch = true; return render();
       }

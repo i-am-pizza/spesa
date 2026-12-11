@@ -68,10 +68,22 @@ const server = http.createServer((req, res) => {
   await page.evaluate((t) => { window.__nextToken = t; }, api.issueToken('anna@example.com', 'Anna'));
   await page.click('#fakeGoogle');
   await page.waitForSelector('.row');
-  const aisles = await page.$$eval('.aisle-head', (els) => els.map((e) => e.firstChild.textContent.trim()));
+  const aisles = await page.$$eval('.aisle-head', (els) => els.map((e) => e.dataset.aisle));
   assert.deepStrictEqual(aisles, ['🥬 Frutta e verdura', '🧀 Latticini e banco frigo', '🍗 Carne e alternative', '🥣 Dispensa e snack', '🧺 Casa', '❄️ Surgelati (per ultimi)']);
   assert.match(await page.textContent('#subtitle'), /10 da comprare/);
   await shot('1-shop');
+
+  // 2b. Aisles fold and unfold, and stay folded after a restart
+  const fruit = '.aisle-head[data-aisle="🥬 Frutta e verdura"]';
+  await page.click(fruit);
+  assert.strictEqual(await page.isVisible('.row[data-id="1"]'), false);
+  await page.reload();
+  await page.waitForSelector('.row[data-id="18"]');
+  assert.strictEqual(await page.isVisible('.row[data-id="1"]'), false);
+  assert.match(await page.textContent(fruit), /3/);
+  await shot('1b-folded');
+  await page.click(fruit);
+  assert.strictEqual(await page.isVisible('.row[data-id="1"]'), true);
 
   // 3. Tick an item: it goes to the trolley and is written to the Sheet as Anna
   await page.click('.row[data-id="18"] .row-main');
@@ -82,7 +94,7 @@ const server = http.createServer((req, res) => {
   assert.match(await page.textContent('.cart-toggle'), /Nel carrello \(1\)/);
 
   // 4. Edit sheet: quantity +1, mark "non c'è" with a note
-  await page.click('.row[data-id="21"] .row-edit');
+  await page.click('.row[data-id="21"] .row-qty');
   await page.click('[data-sheet="plus"]');
   await page.fill('#noteInput', 'finito oggi');
   await shot('2-edit-sheet');
@@ -115,10 +127,13 @@ const server = http.createServer((req, res) => {
 
   // 7. Catalogue: re-add Sale, add a new item through search
   await page.click('.nav-item[data-view="catalogue"]');
+  assert.strictEqual(await page.isVisible('.row[data-id="31"]'), false); // catalogue starts folded
+  await shot('4a-catalogue-folded');
+  await page.click('.aisle-head[data-aisle="🥣 Dispensa e snack"]');
   await page.click('.row[data-id="31"] .row-main');
   await page.fill('#searchInput', 'Ceci (chickpeas)');
   await page.click('[data-act="new"]');
-  await page.click('[data-aisle="🥣 Dispensa e snack"]');
+  await page.click('#aisleChips [data-aisle="🥣 Dispensa e snack"]');
   await page.click('[data-sheet="plus"]');
   await shot('4-new-item');
   await page.click('[data-sheet="save"]');
