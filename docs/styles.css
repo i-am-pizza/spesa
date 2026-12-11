@@ -206,6 +206,8 @@ main { padding: 0 0 calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)); max
   border-radius: 28px; background: var(--surface-high); color: var(--on-surface-variant);
 }
 .search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; min-width: 0; }
+/* Chrome adds its own small × to search boxes; the app has a bigger one */
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .search .clear { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
 
 /* empty states and cards */

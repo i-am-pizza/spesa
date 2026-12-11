@@ -33,7 +33,8 @@ Phone (Spesa app, GitHub Pages)  <-->  Apps Script web app  <-->  Google Sheet "
 * **Spesa** (shop mode): only what is needed, by aisle in Aldi walking order.
   Every aisle starts folded; finishing an aisle opens the next one. Tap the
   circle on the left to tick an item (big target, thumb friendly). Tap the
-  rest of the row for the note, quantity and "Non c'è". Ticked items go to
+  rest of the row for the note, quantity and "Non c'è" ("Salva" saves; the
+  panel never ticks). Ticked items go to
   "Nel carrello" at the bottom, with Annulla to undo.
 * **Catalogo:** every item. Tap the circle to put it on the list or take it
   off. Search, or add a new item ("Nuovo").

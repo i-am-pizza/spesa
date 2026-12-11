@@ -86,10 +86,16 @@ const server = http.createServer((req, res) => {
   await page.click('.row[data-id="26"] .row-main');
   assert.match(await page.inputValue('#noteInput'), /NON da Aldi/);
   assert.strictEqual(await page.$eval('.row[data-id="26"]', (r) => r.classList.contains('is-done')), false);
+  assert.strictEqual(await page.isVisible('[data-sheet="done"]'), false); // no tick button in the panel
   await page.waitForTimeout(400);
   await shot('1c-note-panel');
-  await page.mouse.click(180, 30);
+  await page.fill('#noteInput', 'NON da Aldi, ricomposto. Prendi il piccolo');
+  await page.click('[data-sheet="save"]');
   await page.waitForSelector('#sheet', { state: 'hidden' });
+  for (let i = 0; i < 50 && !/piccolo/.test(api.sheets.list.data.find((r) => r[0] === 26)[4]); i++) await page.waitForTimeout(100);
+  const row26 = api.sheets.list.data.find((r) => r[0] === 26);
+  assert.match(row26[4], /piccolo/);
+  assert.strictEqual(row26[5], 'open'); // saving a note never ticks
 
   // 2b. Aisles fold and unfold; after a restart everything is folded again
   const fruit = '.aisle-head[data-aisle="🥬 Frutta e verdura"]';
@@ -150,6 +156,8 @@ const server = http.createServer((req, res) => {
   await page.click('.aisle-head[data-aisle="🥣 Dispensa e snack"]');
   await page.click('.row[data-id="31"] .row-check');
   await page.fill('#searchInput', 'Ceci (chickpeas)');
+  await page.waitForSelector('[data-act="new"]');
+  await shot('4b-search');
   await page.waitForSelector('[data-act="new"]');
   await page.click('[data-act="new"]');
   await page.click('#aisleChips [data-aisle="🥣 Dispensa e snack"]');

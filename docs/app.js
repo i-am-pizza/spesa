@@ -438,9 +438,9 @@
     const statusBtns = S.view === 'shop' || it.status !== 'done'
       ? `<button class="btn ${it.status === 'missing' ? 'outlined' : 'warn'}" data-sheet="missing">${icon('block')}${it.status === 'missing' ? t('missingUndo') : t('missingBtn')}</button>`
       : '';
-    const mainBtn = it.status === 'done'
-      ? `<button class="btn tonal" data-sheet="open">${icon('add')}${t('putBack')}</button>`
-      : `<button class="btn filled" data-sheet="done">${icon('check')}${t('takenBtn')}</button>`;
+    // Ticking happens only with the circle on the row; this panel saves.
+    const putBack = it.status === 'done' ? `<button class="btn tonal" data-sheet="open">${icon('add')}${t('putBack')}</button>` : '';
+    const mainBtn = `<button class="btn filled" data-sheet="save">${icon('check')}${t('save')}</button>`;
     openSheet(`
       <h2>${esc(it.item)}</h2>
       <div class="sub">${esc(it.aisle)}${it.updated_by ? ` · ${t('lastChange')}: ${esc(it.updated_by)}` : ''}</div>
@@ -452,7 +452,7 @@
         <output id="qtyOut">${qty || '–'}</output>
         <button data-sheet="plus" aria-label="${t('more')}">${icon('add')}</button>
       </div>
-      <div class="actions">${statusBtns}${mainBtn}</div>`,
+      <div class="actions">${statusBtns}${putBack}${mainBtn}</div>`,
     () => {
       const note = $('#noteInput').value.trim();
       if (note !== startNote) change(id, 'note', note);
@@ -470,8 +470,8 @@
         return;
       }
       if (a === 'missing') change(id, 'status', it.status === 'missing' ? 'open' : 'missing');
-      if (a === 'done' || a === 'open') change(id, 'status', a);
-      closeSheet();
+      if (a === 'open') change(id, 'status', a);
+      closeSheet(); // the note is saved as the panel closes ('save' just closes)
     };
   }
 
