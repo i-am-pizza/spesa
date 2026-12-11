@@ -55,6 +55,7 @@ const server = http.createServer((req, res) => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, name + '.png') });
+  const openAll = async () => { while (await page.$('.aisle.folded .aisle-head')) { await page.click('.aisle.folded .aisle-head'); } await page.waitForTimeout(300); };
 
   // 1. Stranger is refused
   await page.goto(base);
@@ -67,10 +68,15 @@ const server = http.createServer((req, res) => {
   // 2. Family member signs in and sees the list in aisle order
   await page.evaluate((t) => { window.__nextToken = t; }, api.issueToken('anna@example.com', 'Anna'));
   await page.click('#fakeGoogle');
-  await page.waitForSelector('.row');
+  await page.waitForSelector('.aisle-head');
   const aisles = await page.$$eval('.aisle-head', (els) => els.map((e) => e.dataset.aisle));
   assert.deepStrictEqual(aisles, ['🥬 Frutta e verdura', '🧀 Latticini e banco frigo', '🍗 Carne e alternative', '🥣 Dispensa e snack', '🧺 Casa', '❄️ Surgelati (per ultimi)']);
   assert.match(await page.textContent('#subtitle'), /10 da comprare/);
+  // Every aisle starts folded
+  assert.strictEqual(await page.$$eval('.aisle', (els) => els.every((e) => e.classList.contains('folded'))), true);
+  assert.strictEqual(await page.isVisible('.row[data-id="1"]'), false);
+  await shot('1a-shop-folded');
+  await openAll();
   await shot('1-shop');
 
   // 2a. Notes: only an icon in the list, the full note in the item panel
@@ -83,16 +89,15 @@ const server = http.createServer((req, res) => {
   await page.mouse.click(180, 30);
   await page.waitForSelector('#sheet', { state: 'hidden' });
 
-  // 2b. Aisles fold and unfold, and stay folded after a restart
+  // 2b. Aisles fold and unfold; after a restart everything is folded again
   const fruit = '.aisle-head[data-aisle="🥬 Frutta e verdura"]';
   await page.click(fruit);
   assert.strictEqual(await page.isVisible('.row[data-id="1"]'), false);
-  await page.reload();
-  await page.waitForSelector('.row[data-id="18"]');
-  assert.strictEqual(await page.isVisible('.row[data-id="1"]'), false);
   assert.match(await page.textContent(fruit), /3/);
-  await shot('1b-folded');
-  await page.click(fruit);
+  await page.reload();
+  await page.waitForSelector('.aisle-head');
+  assert.strictEqual(await page.isVisible('.row[data-id="18"]'), false);
+  await openAll();
   assert.strictEqual(await page.isVisible('.row[data-id="1"]'), true);
 
   // 3. Tick an item: it goes to the trolley and is written to the Sheet as Anna
@@ -122,7 +127,8 @@ const server = http.createServer((req, res) => {
   await page.waitForTimeout(800);
   assert.strictEqual(await page.textContent('#syncBtn .badge'), '2');
   await page.reload();
-  await page.waitForSelector('.row');
+  await page.waitForSelector('.aisle-head');
+  await openAll();
   assert.strictEqual(await page.textContent('#syncBtn .badge'), '2');
   assert.match(await page.textContent('#subtitle'), /7 da comprare · 3 nel carrello/);
   await shot('3-offline');
@@ -178,12 +184,39 @@ const server = http.createServer((req, res) => {
   await page.waitForTimeout(400);
   await shot('8-account-dark');
   await page.mouse.click(180, 30);
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+  await page.waitForTimeout(200);
   await page.reload();
   await page.waitForSelector('.aisle-head');
   assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'dark');
   await page.click('#avatarBtn');
   await page.click('[data-theme-choice="auto"]');
   assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'light');
+  await page.mouse.click(180, 30);
+
+  // 10b. Language switch: English, survives a restart, history translated, back to Italiano
+  await page.click('#avatarBtn');
+  await page.click('[data-lang-choice="en"]');
+  assert.strictEqual(await page.isVisible('#sheet'), true);
+  assert.match(await page.textContent('#sheet'), /Language/);
+  assert.strictEqual(await page.getAttribute('html', 'lang'), 'en');
+  assert.match(await page.textContent('.nav-item[data-view="shop"]'), /Shop/);
+  await page.waitForTimeout(400);
+  await shot('9-account-en');
+  await page.mouse.click(180, 30);
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+  await page.waitForTimeout(200);
+  await page.reload();
+  await page.waitForSelector('.aisle-head');
+  assert.match(await page.textContent('#subtitle'), /to buy/);
+  await page.click('.nav-item[data-view="history"]');
+  await page.waitForSelector('.hist li');
+  assert.match(await page.textContent('.hist'), /ticked/);
+  await shot('9b-history-en');
+  await page.click('.nav-item[data-view="shop"]');
+  await page.click('#avatarBtn');
+  await page.click('[data-lang-choice="it"]');
+  assert.match(await page.textContent('.nav-item[data-view="shop"]'), /Spesa/);
   await page.mouse.click(180, 30);
 
   // 11. Automatic theme follows the phone

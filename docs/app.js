@@ -3,6 +3,7 @@
   'use strict';
   const { kvGet, kvSet, kvDel, enqueue, syncNow, api, newId } = self.SpesaStore;
   const CFG = self.SPESA_CONFIG || {};
+  const t = self.SpesaI18n.t;
   const CART_HOURS = 12; // ticked within this time = "in the trolley" for this shop
 
   /* ---------- icons (Material Symbols paths) ---------- */
@@ -34,11 +35,9 @@
     session: null, items: [], queue: [], history: [], lastSync: 0,
     view: 'shop', search: '', cartOpen: false, syncing: false, syncError: '',
     online: navigator.onLine, authError: false,
-    shopFolded: new Set(readSet('spesa.shopFolded')), catOpen: new Set(readSet('spesa.catOpen'))
+    // Every aisle starts folded each time the app opens; taps open them for this session.
+    shopOpen: new Set(), catOpen: new Set()
   };
-  function readSet(key) {
-    try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { return []; }
-  }
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -91,13 +90,13 @@
       if (existing.status !== 'open') await change(existing.id, 'status', 'open');
       if (fields.qty !== '' && fields.qty !== existing.qty) await change(existing.id, 'qty', fields.qty);
       if (fields.note && fields.note !== existing.note) await change(existing.id, 'note', fields.note);
-      snack(`${existing.item} è già nel catalogo: rimesso in lista`);
+      snack(t('already', existing.item));
       return;
     }
     S.queue = await enqueue({ type: 'add', tempId: 'tmp-' + newId(), item: fields.item, aisle: fields.aisle, qty: fields.qty, note: fields.note });
     render();
     scheduleSync();
-    snack(`${fields.item} aggiunto`);
+    snack(t('added', fields.item));
   }
 
   function tick(id, rowEl) {
@@ -109,9 +108,10 @@
       change(id, 'status', target);
       const left = viewItems().filter((i) => i.aisle === it.aisle && i.status !== 'done' && String(i.id) !== String(id)).length;
       const msg = target === 'done'
-        ? (left ? `${it.item}: preso` : `✓ ${splitAisle(it.aisle)[1]} finita!`)
-        : `${it.item}: di nuovo da comprare`;
-      snack(msg, 'Annulla', () => change(id, 'status', it.status));
+        ? (left ? t('taken', it.item) : t('aisleDone', splitAisle(it.aisle)[1]))
+        : t('backOnList', it.item);
+      if (target === 'done' && !left) openNextAisle(it.aisle);
+      snack(msg, t('undo'), () => change(id, 'status', it.status));
     };
     if (rowEl && target === 'done' && S.view === 'shop') {
       rowEl.classList.add('ticking');
@@ -125,7 +125,7 @@
     const target = it.status === 'done' ? 'open' : 'done';
     if (navigator.vibrate) navigator.vibrate(8);
     change(id, 'status', target);
-    snack(target === 'open' ? `${it.item}: in lista` : `${it.item}: tolto dalla lista`, 'Annulla', () => change(id, 'status', it.status));
+    snack(target === 'open' ? t('inList', it.item) : t('offList', it.item), t('undo'), () => change(id, 'status', it.status));
   }
 
   /* ---------- sync ---------- */
@@ -145,13 +145,13 @@
     try {
       const r = await syncNow();
       S.syncError = '';
-      if (r && r.rejected) snack(r.rejected === 1 ? 'Una modifica è stata superata da una più recente' : `${r.rejected} modifiche superate da altre più recenti`);
+      if (r && r.rejected) snack(t('rejected', r.rejected));
     } catch (err) {
       S.syncError = String(err.message || err);
     }
     S.syncing = false;
     await loadLocal();
-    if (S.authError) return showSignin('Accesso scaduto o revocato. Accedi di nuovo: le modifiche in attesa non vanno perse.');
+    if (S.authError) return showSignin(t('authExpired'));
     render();
   }
 
@@ -166,38 +166,47 @@
 
   /* ---------- rendering ---------- */
   function render() {
+    renderStatic();
     renderBar();
     renderNav();
     const main = $('#main');
+    // Keep the search box focused (and the cursor in place) if a sync redraws while typing
+    const typing = document.activeElement && document.activeElement.id === 'searchInput' ? document.activeElement.selectionStart : null;
     if (S.view === 'shop') main.innerHTML = shopView();
     else if (S.view === 'catalogue') main.innerHTML = catalogueView();
     else main.innerHTML = historyView();
     const fab = $('#fab');
     fab.hidden = S.view !== 'catalogue';
-    fab.innerHTML = icon('add') + '<span>Nuovo</span>';
+    fab.innerHTML = icon('add') + `<span>${t('fabNew')}</span>`;
     if (S.view === 'catalogue') {
       const input = $('#searchInput');
-      if (input && document.activeElement !== input && S.focusSearch) { input.focus(); S.focusSearch = false; }
+      if (input && typing !== null) { input.focus(); input.setSelectionRange(typing, typing); }
+      else if (input && document.activeElement !== input && S.focusSearch) { input.focus(); S.focusSearch = false; }
     }
+  }
+
+  function renderStatic() {
+    $('#avatarBtn').setAttribute('aria-label', t('account'));
+    $('.signin-sub').textContent = t('tagline');
   }
 
   function renderBar() {
     const items = viewItems();
     const needed = items.filter((i) => i.status !== 'done').length;
     const cart = items.filter(inCart).length;
-    $('#title').textContent = { shop: 'Spesa', catalogue: 'Catalogo', history: 'Storico' }[S.view];
+    $('#title').textContent = { shop: t('titleShop'), catalogue: t('titleCat'), history: t('titleHist') }[S.view];
     $('#subtitle').textContent =
-      S.view === 'shop' ? (needed ? `${needed} da comprare${cart ? ` · ${cart} nel carrello` : ''}` : 'Tutto fatto')
-        : S.view === 'catalogue' ? `${items.length} prodotti · ${needed} in lista`
-          : 'Chi ha cambiato cosa';
+      S.view === 'shop' ? t('subShop', needed, cart)
+        : S.view === 'catalogue' ? t('subCat', items.length, needed)
+          : t('subHist');
 
     const btn = $('#syncBtn');
     const pending = S.queue.length;
-    let ic = 'cloudDone', label = 'Sincronizzato';
-    if (!navigator.onLine) { ic = 'cloudOff'; label = 'Offline: le modifiche restano sul telefono'; }
-    else if (S.syncing) { ic = 'sync'; label = 'Sincronizzazione in corso'; }
-    else if (pending) { ic = 'cloudUp'; label = `${pending} modifiche da inviare`; }
-    else if (S.syncError) { ic = 'cloudOff'; label = 'Errore di sincronizzazione'; }
+    let ic = 'cloudDone', label = t('syncOk');
+    if (!navigator.onLine) { ic = 'cloudOff'; label = t('syncOffline'); }
+    else if (S.syncing) { ic = 'sync'; label = t('syncing'); }
+    else if (pending) { ic = 'cloudUp'; label = t('syncPending', pending); }
+    else if (S.syncError) { ic = 'cloudOff'; label = t('syncError'); }
     btn.innerHTML = icon(ic) + (pending ? `<span class="badge">${pending}</span>` : '');
     btn.classList.toggle('spin', S.syncing);
     btn.setAttribute('aria-label', label);
@@ -207,7 +216,7 @@
 
   function renderNav() {
     const needed = viewItems().filter((i) => i.status !== 'done').length;
-    const defs = { shop: ['cart', 'Spesa'], catalogue: ['list', 'Catalogo'], history: ['history', 'Storico'] };
+    const defs = { shop: ['cart', t('navShop')], catalogue: ['list', t('navCat')], history: ['history', t('navHist')] };
     document.querySelectorAll('.nav-item').forEach((b) => {
       const [ic, label] = defs[b.dataset.view];
       const badge = b.dataset.view === 'shop' && needed ? `<span class="badge">${needed}</span>` : '';
@@ -220,23 +229,26 @@
   // "🥬 Frutta e verdura" -> ["🥬", "Frutta e verdura"]
   function splitAisle(a) {
     const m = String(a || '').match(/^(\p{Extended_Pictographic}️?)\s*(.*)$/u);
-    return m ? [m[1], m[2]] : ['🛒', a || 'Altro'];
+    return m ? [m[1], m[2]] : ['🛒', a || t('other')];
   }
   const aisleIndex = (a) => Math.max(0, aisles(S.items).indexOf(a)) % 6;
 
   // Collapsed aisles. Shop: open unless folded. Catalogue: folded unless opened.
   function isFolded(a) {
     if (S.view === 'catalogue' && norm(S.search)) return false;
-    return S.view === 'catalogue' ? !S.catOpen.has(a) : S.shopFolded.has(a);
+    return !(S.view === 'catalogue' ? S.catOpen : S.shopOpen).has(a);
   }
   function toggleAisle(a) {
-    const set = S.view === 'catalogue' ? S.catOpen : S.shopFolded;
+    const set = S.view === 'catalogue' ? S.catOpen : S.shopOpen;
     if (set.has(a)) set.delete(a); else set.add(a);
-    try {
-      localStorage.setItem('spesa.shopFolded', JSON.stringify([...S.shopFolded]));
-      localStorage.setItem('spesa.catOpen', JSON.stringify([...S.catOpen]));
-    } catch (e) { /* private mode: fine */ }
     render();
+  }
+  // When the last item of an aisle is ticked, open the next aisle that still has items.
+  function openNextAisle(done) {
+    const order = aisles(viewItems().filter((i) => i.status !== 'done' || i.aisle === done));
+    const next = order.slice(order.indexOf(done) + 1)
+      .find((a) => viewItems().some((i) => i.aisle === a && i.status !== 'done'));
+    if (next) S.shopOpen.add(next);
   }
 
   function aisleHead(a, countHtml) {
@@ -249,20 +261,20 @@
 
   // Right-hand column: quantity (or "…" when none). Tapping it opens the item panel.
   function qtyCell(i) {
-    const inner = i.qty ? `<span class="qty"><span class="qty-num">${esc(i.qty)}</span><span class="qty-x">pz</span></span>` : `<span class="qty-none">${icon('more')}</span>`;
-    return `<button class="row-qty" data-act="edit" aria-label="${i.note ? 'Leggi la nota, quantità' : 'Quantità e nota'}: ${esc(i.item)}">${inner}</button>`;
+    const inner = i.qty ? `<span class="qty"><span class="qty-num">${esc(i.qty)}</span><span class="qty-x">${t('pcs')}</span></span>` : `<span class="qty-none">${icon('more')}</span>`;
+    return `<button class="row-qty" data-act="edit" aria-label="${t('qtyAria', Boolean(i.note))}: ${esc(i.item)}">${inner}</button>`;
   }
 
   function rowText(i) {
-    return `<span class="row-text"><span class="name">${esc(i.item)}${i.note ? `<span class="note-flag" title="C'è una nota">${icon('note')}</span>` : ''}${i.pending ? '<span class="pending-dot" title="Da inviare"></span>' : ''}</span>
+    return `<span class="row-text"><span class="name">${esc(i.item)}${i.note ? `<span class="note-flag" title="${t('hasNote')}">${icon('note')}</span>` : ''}${i.pending ? `<span class="pending-dot" title="${t('pendingDot')}"></span>` : ''}</span>
 
-      ${i.status === 'missing' ? `<span class="chip">${icon('block')}Non c'era</span>` : ''}</span>`;
+      ${i.status === 'missing' ? `<span class="chip">${icon('block')}${t('missingChip')}</span>` : ''}</span>`;
   }
 
   function shopRow(i) {
     const cls = ['row', i.status === 'done' ? 'is-done' : '', i.status === 'missing' ? 'is-missing' : ''].join(' ');
     return `<li><div class="${cls}" data-id="${esc(i.id)}">
-      <button class="row-main" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(i.item)}${i.status === 'done' ? ', preso' : ''}">
+      <button class="row-main" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(i.item)}${i.status === 'done' ? t('ariaTaken') : ''}">
         <span class="check">${icon('check')}</span>${rowText(i)}
       </button>${qtyCell(i)}</div></li>`;
   }
@@ -272,13 +284,13 @@
     const needed = items.filter((i) => i.status !== 'done');
     const cart = items.filter(inCart);
     if (!S.items.length && !S.queue.length) {
-      return `<div class="empty"><div class="big">🛒</div><h2>Caricamento…</h2><p>${S.syncError ? 'Non riesco a raggiungere il foglio. Riprova quando c\'è segnale.' : 'Scarico la lista per la prima volta.'}</p></div>`;
+      return `<div class="empty"><div class="big">🛒</div><h2>${t('loading')}</h2><p>${S.syncError ? t('loadErr') : t('loadFirst')}</p></div>`;
     }
     const total = needed.length + cart.length;
     let html = total ? `<div class="progress" aria-hidden="true"><div style="width:${Math.round((cart.length / total) * 100)}%"></div></div>` : '';
     if (!needed.length) {
-      html += `<div class="empty"><div class="big">🎉</div><h2>Tutto preso!</h2><p>Niente da comprare. Aggiungi prodotti dal Catalogo.</p>
-        <button class="btn tonal" data-go="catalogue">${icon('list')}Apri il Catalogo</button></div>`;
+      html += `<div class="empty"><div class="big">🎉</div><h2>${t('allTaken')}</h2><p>${t('allTakenP')}</p>
+        <button class="btn tonal" data-go="catalogue">${icon('list')}${t('openCat')}</button></div>`;
     }
     for (const a of aisles(needed)) {
       const rows = needed.filter((i) => i.aisle === a);
@@ -287,7 +299,7 @@
         <ul class="rows">${rows.map(shopRow).join('')}</ul></section>`;
     }
     if (cart.length) {
-      html += `<button class="cart-toggle ${S.cartOpen ? 'open' : ''}" data-act="cart">${icon('cart')}<span>Nel carrello (${cart.length})</span>${icon('expand')}</button>`;
+      html += `<button class="cart-toggle ${S.cartOpen ? 'open' : ''}" data-act="cart">${icon('cart')}<span>${t('inCart', cart.length)}</span>${icon('expand')}</button>`;
       if (S.cartOpen) {
         html += `<section class="aisle cart"><ul class="rows">${cart.map(shopRow).join('')}</ul></section>`;
       }
@@ -300,22 +312,22 @@
     const q = norm(S.search);
     const match = q ? items.filter((i) => norm(i.item).includes(q) || norm(i.note).includes(q)) : items;
     let html = `<div class="search"><label>${icon('search')}
-      <input id="searchInput" type="search" placeholder="Cerca o aggiungi" value="${esc(S.search)}" autocomplete="off" enterkeyhint="search" aria-label="Cerca">
-      ${S.search ? `<button class="clear" data-act="clear-search" aria-label="Cancella">${icon('close')}</button>` : ''}</label></div>`;
+      <input id="searchInput" type="search" placeholder="${t('searchPh')}" value="${esc(S.search)}" autocomplete="off" enterkeyhint="search" aria-label="${t('search')}">
+      ${S.search ? `<button class="clear" data-act="clear-search" aria-label="${t('clear')}">${icon('close')}</button>` : ''}</label></div>`;
     if (q && !items.some((i) => norm(i.item) === q)) {
-      html += `<div class="card"><button class="btn tonal block" data-act="new" data-name="${esc(S.search.trim())}">${icon('add')}Aggiungi «${esc(S.search.trim())}»</button></div>`;
+      html += `<div class="card"><button class="btn tonal block" data-act="new" data-name="${esc(S.search.trim())}">${icon('add')}${esc(t('addQ', S.search.trim()))}</button></div>`;
     }
-    if (!match.length && !q) html += `<div class="empty"><div class="big">📋</div><h2>Catalogo vuoto</h2></div>`;
+    if (!match.length && !q) html += `<div class="empty"><div class="big">📋</div><h2>${t('catEmpty')}</h2></div>`;
     html += '<div class="cat">';
     for (const a of aisles(match)) {
       const rows = match.filter((i) => i.aisle === a);
       const inList = rows.filter((i) => i.status !== 'done').length;
-      const count = inList ? `<span class="count">${inList} in lista</span>` : '';
+      const count = inList ? `<span class="count">${t('catInList', inList)}</span>` : '';
       html += `<section class="aisle c${aisleIndex(a)} ${isFolded(a) ? 'folded' : ''}">${aisleHead(a, count)}<ul class="rows">` +
         rows.map((i) => {
           const on = i.status !== 'done';
           return `<li><div class="row ${on ? 'in-list' : ''}" data-id="${esc(i.id)}">
-            <button class="row-main" data-act="toggle" aria-pressed="${on}" aria-label="${esc(i.item)}${on ? ', in lista' : ''}">
+            <button class="row-main" data-act="toggle" aria-pressed="${on}" aria-label="${esc(i.item)}${on ? t('ariaInList') : ''}">
               <span class="check">${icon(on ? 'check' : 'add')}</span>${rowText(i)}
             </button>${qtyCell(i)}</div></li>`;
         }).join('') + '</ul></section>';
@@ -327,17 +339,17 @@
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const day = new Date(d); day.setHours(0, 0, 0, 0);
     const diff = Math.round((today - day) / 864e5);
-    if (diff === 0) return 'Oggi';
-    if (diff === 1) return 'Ieri';
-    return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (diff === 0) return t('today');
+    if (diff === 1) return t('yesterday');
+    return d.toLocaleDateString(t('locale'), { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
   function historyView() {
     let html = '';
     if (S.queue.length) {
-      html += `<div class="card warn">${icon('cloudUp')} ${S.queue.length === 1 ? '1 modifica' : S.queue.length + ' modifiche'} in attesa di invio. Partono da sole appena c'è segnale.</div>`;
+      html += `<div class="card warn">${icon('cloudUp')} ${t('pendingCard', S.queue.length)}</div>`;
     }
-    if (!S.history.length) return html + '<div class="empty"><div class="big">🕘</div><h2>Ancora niente</h2><p>Qui vedrai chi ha spuntato o cambiato cosa.</p></div>';
+    if (!S.history.length) return html + `<div class="empty"><div class="big">🕘</div><h2>${t('histEmpty')}</h2><p>${t('histEmptyP')}</p></div>`;
     let current = '';
     let open = false;
     for (const h of S.history) {
@@ -348,13 +360,13 @@
         html += `<div class="day">${esc(label)}</div><ul class="hist">`;
         current = label; open = true;
       }
-      const t = isNaN(d) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      const tm = isNaN(d) ? '' : d.toLocaleTimeString(t('locale'), { hour: '2-digit', minute: '2-digit' });
       html += `<li><span class="who">${esc((h.user || '?').charAt(0).toUpperCase())}</span>
-        <span class="what"><b>${esc(h.user)}</b> · ${esc(h.action)}<br>${esc(h.item)}${h.detail ? `<small>${esc(h.detail)}</small>` : ''}</span>
-        <time>${esc(t)}</time></li>`;
+        <span class="what"><b>${esc(h.user)}</b> · ${esc(t('action', h.action))}<br>${esc(h.item)}${h.detail ? `<small>${esc(t('detail', h.detail))}</small>` : ''}</span>
+        <time>${esc(tm)}</time></li>`;
     }
     if (open) html += '</ul>';
-    if (S.lastSync) html += `<p class="empty" style="padding:24px">Ultimo aggiornamento: ${new Date(S.lastSync).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</p>`;
+    if (S.lastSync) html += `<p class="empty" style="padding:24px">${t('lastUpdate')}: ${new Date(S.lastSync).toLocaleString(t('locale'), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</p>`;
     return html;
   }
 
@@ -382,21 +394,21 @@
     let qty = it.qty === '' ? 0 : Number(it.qty);
     const startNote = it.note || '';
     const statusBtns = S.view === 'shop' || it.status !== 'done'
-      ? `<button class="btn ${it.status === 'missing' ? 'outlined' : 'warn'}" data-sheet="missing">${icon('block')}${it.status === 'missing' ? 'Invece c\'è' : 'Non c\'è'}</button>`
+      ? `<button class="btn ${it.status === 'missing' ? 'outlined' : 'warn'}" data-sheet="missing">${icon('block')}${it.status === 'missing' ? t('missingUndo') : t('missingBtn')}</button>`
       : '';
     const mainBtn = it.status === 'done'
-      ? `<button class="btn tonal" data-sheet="open">${icon('add')}Rimetti in lista</button>`
-      : `<button class="btn filled" data-sheet="done">${icon('check')}Preso</button>`;
+      ? `<button class="btn tonal" data-sheet="open">${icon('add')}${t('putBack')}</button>`
+      : `<button class="btn filled" data-sheet="done">${icon('check')}${t('takenBtn')}</button>`;
     openSheet(`
       <h2>${esc(it.item)}</h2>
-      <div class="sub">${esc(it.aisle)}${it.updated_by ? ` · ultima modifica: ${esc(it.updated_by)}` : ''}</div>
-      <div class="label">${icon('note')}Nota</div>
-      <textarea id="noteInput" class="field note-field ${startNote ? 'has-note' : ''}" rows="${startNote ? 3 : 2}" placeholder="Es. solo se è buona, va bene simile…">${esc(startNote)}</textarea>
-      <div class="label">Quantità</div>
+      <div class="sub">${esc(it.aisle)}${it.updated_by ? ` · ${t('lastChange')}: ${esc(it.updated_by)}` : ''}</div>
+      <div class="label">${icon('note')}${t('note')}</div>
+      <textarea id="noteInput" class="field note-field ${startNote ? 'has-note' : ''}" rows="${startNote ? 3 : 2}" placeholder="${t('notePh')}">${esc(startNote)}</textarea>
+      <div class="label">${t('qty')}</div>
       <div class="stepper">
-        <button data-sheet="minus" aria-label="Meno">${icon('remove')}</button>
+        <button data-sheet="minus" aria-label="${t('less')}">${icon('remove')}</button>
         <output id="qtyOut">${qty || '–'}</output>
-        <button data-sheet="plus" aria-label="Più">${icon('add')}</button>
+        <button data-sheet="plus" aria-label="${t('more')}">${icon('add')}</button>
       </div>
       <div class="actions">${statusBtns}${mainBtn}</div>`,
     () => {
@@ -426,20 +438,20 @@
     let aisle = list[0] || '';
     let qty = 0;
     openSheet(`
-      <h2>Nuovo prodotto</h2>
-      <div class="sub">Nome in italiano; tra parentesi il nome inglese se in negozio non è ovvio.</div>
+      <h2>${t('newTitle')}</h2>
+      <div class="sub">${t('newHint')}</div>
       <input id="newName" class="field" placeholder="Es. Sovracosce di pollo (chicken thighs)" value="${esc(name || '')}" autocomplete="off" enterkeyhint="done">
-      <div class="label">Corsia</div>
+      <div class="label">${t('aisle')}</div>
       <div class="chips" id="aisleChips">${list.map((a, n) => `<button data-aisle="${esc(a)}" aria-pressed="${n === 0}">${esc(a)}</button>`).join('')}</div>
-      <div class="label">Quantità</div>
+      <div class="label">${t('qty')}</div>
       <div class="stepper">
-        <button data-sheet="minus" aria-label="Meno">${icon('remove')}</button>
+        <button data-sheet="minus" aria-label="${t('less')}">${icon('remove')}</button>
         <output id="qtyOut">–</output>
-        <button data-sheet="plus" aria-label="Più">${icon('add')}</button>
+        <button data-sheet="plus" aria-label="${t('more')}">${icon('add')}</button>
       </div>
-      <div class="label">Nota</div>
+      <div class="label">${t('note')}</div>
       <textarea id="newNote" class="field" rows="2"></textarea>
-      <div class="actions"><button class="btn text" data-sheet="cancel">Annulla</button><button class="btn filled" data-sheet="save">${icon('add')}Aggiungi alla lista</button></div>`);
+      <div class="actions"><button class="btn text" data-sheet="cancel">${t('cancel')}</button><button class="btn filled" data-sheet="save">${icon('add')}${t('addToList')}</button></div>`);
     const sheet = $('#sheet');
     if (!name) setTimeout(() => $('#newName').focus(), 250);
     sheet.onclick = (e) => {
@@ -468,26 +480,42 @@
     };
   }
 
-  function accountSheet() {
+  function accountHtml() {
     const u = (S.session && S.session.user) || {};
-    const when = S.lastSync ? new Date(S.lastSync).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : 'mai';
-    openSheet(`
+    const when = S.lastSync ? new Date(S.lastSync).toLocaleString(t('locale'), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : t('never');
+    return `
       <h2>${esc(u.name || '')}</h2>
-      <div class="sub">${esc(u.email || '')}<br>Ultimo aggiornamento: ${esc(when)}${S.queue.length ? ` · ${S.queue.length} modifiche in attesa` : ''}</div>
-      <div class="label">Tema</div>
-      <div class="segmented" role="radiogroup" aria-label="Tema">
-        ${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([v, l]) =>
+      <div class="sub">${esc(u.email || '')}<br>${t('lastUpdate')}: ${esc(when)}${S.queue.length ? ` · ${t('waiting', S.queue.length)}` : ''}</div>
+      <div class="label">${t('language')}</div>
+      <div class="segmented" role="radiogroup" aria-label="${t('language')}">
+        ${[['it', 'Italiano'], ['en', 'English']].map(([v, l]) =>
+          `<button role="radio" data-lang-choice="${v}" aria-checked="${self.SpesaI18n.get() === v}" lang="${v}">${l}</button>`).join('')}
+      </div>
+      <div class="label">${t('theme')}</div>
+      <div class="segmented" role="radiogroup" aria-label="${t('theme')}">
+        ${[['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]].map(([v, l]) =>
           `<button role="radio" data-theme-choice="${v}" aria-checked="${self.SpesaTheme.get() === v}">${l}</button>`).join('')}
       </div>
       <ul class="menu-list">
-        <li><button data-sheet="sync">${icon('sync')}Aggiorna ora</button></li>
-        <li><button data-sheet="logout">${icon('logout')}Esci</button></li>
-      </ul>`);
+        <li><button data-sheet="sync">${icon('sync')}${t('syncNow')}</button></li>
+        <li><button data-sheet="logout">${icon('logout')}${t('logout')}</button></li>
+      </ul>`;
+  }
+
+  function accountSheet() {
+    openSheet(accountHtml());
     $('#sheet').onclick = async (e) => {
-      const t = e.target.closest('[data-theme-choice]');
-      if (t) {
-        self.SpesaTheme.set(t.dataset.themeChoice);
-        $('#sheet').querySelectorAll('[data-theme-choice]').forEach((x) => x.setAttribute('aria-checked', String(x === t)));
+      const th = e.target.closest('[data-theme-choice]');
+      if (th) {
+        self.SpesaTheme.set(th.dataset.themeChoice);
+        $('#sheet').querySelectorAll('[data-theme-choice]').forEach((x) => x.setAttribute('aria-checked', String(x === th)));
+        return;
+      }
+      const lg = e.target.closest('[data-lang-choice]');
+      if (lg) {
+        self.SpesaI18n.set(lg.dataset.langChoice);
+        render();
+        $('#sheet').innerHTML = '<div class="handle"></div>' + accountHtml(); // redraw the menu in the new language
         return;
       }
       const b = e.target.closest('[data-sheet]');
@@ -495,7 +523,7 @@
       closeSheet();
       if (b.dataset.sheet === 'sync') runSync();
       if (b.dataset.sheet === 'logout') {
-        if (S.queue.length && !confirm(`Ci sono ${S.queue.length} modifiche non ancora inviate. Uscendo andranno perse. Uscire comunque?`)) return;
+        if (S.queue.length && !confirm(t('logoutConfirm', S.queue.length))) return;
         const token = S.session && S.session.token;
         await kvDel('session'); await kvDel('queue'); await kvDel('items'); await kvDel('history');
         if (token && navigator.onLine) api({ action: 'logout', session: token }).catch(() => {});
@@ -531,6 +559,7 @@
   }
 
   async function showSignin(message) {
+    renderStatic();
     $('#app').hidden = true;
     $('#signin').hidden = false;
     const msg = $('#signinMsg');
@@ -538,18 +567,18 @@
     msg.textContent = message || '';
     if (!CFG.API_URL || !CFG.GOOGLE_CLIENT_ID) {
       msg.className = 'signin-msg err';
-      msg.textContent = 'App non ancora configurata: manca API_URL o GOOGLE_CLIENT_ID in config.js.';
+      msg.textContent = t('notConfigured');
       return;
     }
     if (!navigator.onLine) {
-      msg.textContent = 'Serve la connessione solo per il primo accesso.';
+      msg.textContent = t('firstOnline');
       window.addEventListener('online', () => showSignin(message), { once: true });
       return;
     }
     try {
       await loadGsi();
     } catch (e) {
-      msg.textContent = 'Non riesco a caricare l\'accesso Google. Controlla la connessione.';
+      msg.textContent = t('gsiErr');
       return;
     }
     google.accounts.id.initialize({
@@ -560,7 +589,7 @@
       use_fedcm_for_prompt: true
     });
     google.accounts.id.renderButton($('#gsiButton'), {
-      theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'it', width: 280
+      theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: t('gsi'), width: 280
     });
     google.accounts.id.prompt();
   }
@@ -568,14 +597,14 @@
   async function onCredential(resp) {
     const msg = $('#signinMsg');
     msg.className = 'signin-msg';
-    msg.textContent = 'Accesso in corso…';
+    msg.textContent = t('signingIn');
     try {
       const r = await api({ action: 'login', idToken: resp.credential });
       if (!r.ok) {
         msg.className = 'signin-msg err';
         msg.textContent = r.error === 'not_allowed'
-          ? `L'account ${r.email} non ha accesso. Chiedi di condividere con te il foglio Spesa, poi riprova.`
-          : 'Accesso non riuscito (' + r.error + '). Riprova.';
+          ? t('notAllowed', r.email)
+          : t('loginFail', r.error);
         return;
       }
       await kvSet('session', { token: r.session, user: r.user });
@@ -583,7 +612,7 @@
       await start();
     } catch (e) {
       msg.className = 'signin-msg err';
-      msg.textContent = 'Non riesco a raggiungere il server. Riprova tra poco.';
+      msg.textContent = t('serverErr');
     }
   }
 
@@ -609,11 +638,7 @@
     $('#main').addEventListener('input', (e) => {
       if (e.target.id !== 'searchInput') return;
       S.search = e.target.value;
-      const pos = e.target.selectionStart;
       render();
-      const input = $('#searchInput');
-      input.focus();
-      input.setSelectionRange(pos, pos);
     });
     document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
     $('#fab').addEventListener('click', () => newItemSheet(S.search.trim()));
@@ -646,7 +671,7 @@
   /* ---------- start ---------- */
   async function start() {
     await loadLocal();
-    if (!S.session || S.authError) return showSignin(S.authError ? 'Accesso scaduto o revocato. Accedi di nuovo.' : '');
+    if (!S.session || S.authError) return showSignin(S.authError ? t('authExpired') : '');
     $('#signin').hidden = true;
     $('#app').hidden = false;
     render();
