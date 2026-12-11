@@ -189,32 +189,41 @@ const server = http.createServer((req, res) => {
   await page.click('#syncBtn');
   await page.waitForFunction(() => !document.querySelector('.aisle:not(:last-child) .row[data-id="44"]:not(.is-done)'));
 
-  // 10. Theme switch in the account menu: Scuro, survives a restart, back to Automatico
+  // 9b. Profile menu: who you are, share the app, sign out
   await page.click('#avatarBtn');
+  assert.match(await page.textContent('#sheet'), /anna@example\.com/);
+  assert.strictEqual(await page.isVisible('[data-sheet="share"]'), true);
+  await page.waitForTimeout(400);
+  await shot('8a-profile');
+  await page.mouse.click(180, 30);
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+
+  // 10. Theme switch in the account menu: Scuro, survives a restart, back to Automatico
+  await page.click('#settingsBtn');
   await page.click('[data-theme-choice="dark"]');
   assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'dark');
   await page.waitForTimeout(400);
-  await shot('8-account-dark');
+  await shot('8-settings-dark');
   await page.mouse.click(180, 30);
   await page.waitForSelector('#sheet', { state: 'hidden' });
   await page.waitForTimeout(200);
   await page.reload();
   await page.waitForSelector('.aisle-head');
   assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'dark');
-  await page.click('#avatarBtn');
+  await page.click('#settingsBtn');
   await page.click('[data-theme-choice="auto"]');
   assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'light');
   await page.mouse.click(180, 30);
 
   // 10b. Language switch: English, survives a restart, history translated, back to Italiano
-  await page.click('#avatarBtn');
+  await page.click('#settingsBtn');
   await page.click('[data-lang-choice="en"]');
   assert.strictEqual(await page.isVisible('#sheet'), true);
   assert.match(await page.textContent('#sheet'), /Language/);
   assert.strictEqual(await page.getAttribute('html', 'lang'), 'en');
   assert.match(await page.textContent('.nav-item[data-view="shop"]'), /Shop/);
   await page.waitForTimeout(400);
-  await shot('9-account-en');
+  await shot('9-settings-en');
   await page.mouse.click(180, 30);
   await page.waitForSelector('#sheet', { state: 'hidden' });
   await page.waitForTimeout(200);
@@ -226,7 +235,7 @@ const server = http.createServer((req, res) => {
   assert.match(await page.textContent('.hist'), /ticked/);
   await shot('9b-history-en');
   await page.click('.nav-item[data-view="shop"]');
-  await page.click('#avatarBtn');
+  await page.click('#settingsBtn');
   await page.click('[data-lang-choice="it"]');
   assert.match(await page.textContent('.nav-item[data-view="shop"]'), /Spesa/);
   await page.mouse.click(180, 30);

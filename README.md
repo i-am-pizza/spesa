@@ -39,7 +39,8 @@ Phone (Spesa app, GitHub Pages)  <-->  Apps Script web app  <-->  Google Sheet "
   off. Search, or add a new item ("Nuovo").
 * **Storico:** who changed what, and when. "Ripristina" puts back the latest
   change to an item (for example, something ticked by mistake).
-* **Language:** Italiano or English, in the account menu.
+* **Settings (cog, top right):** language (Italiano or English) and theme.
+* **Profile (your initial):** your email, share the app link, sign out.
 
 ## Setup (one time)
 
