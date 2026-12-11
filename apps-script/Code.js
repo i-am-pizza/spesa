@@ -21,7 +21,7 @@ const SESSION_DAYS = 400;
 const HISTORY_RETURNED = 80;
 const EDITORS_CACHE_SECONDS = 300; // un-sharing the Sheet locks someone out within 5 minutes
 
-// Higher rank wins a conflict ("ticked wins", D9).
+// Higher rank wins a conflict ("ticked wins").
 const STATUS_RANK = { open: 0, missing: 1, done: 2 };
 const STATUS_LABEL = { open: 'da comprare', missing: 'non trovato', done: 'spuntato' };
 

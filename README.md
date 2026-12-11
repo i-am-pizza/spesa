@@ -4,8 +4,6 @@ The family shopping list. An installable, offline-first web app for Android
 (Chrome installs it as a real app with its own icon), with a Google Sheet as
 the database and a small Apps Script web app in between.
 
-Jira: FP-153 (decisions D1 to D16), FP-154 (Stage 1).
-
 ## How it fits together
 
 ```
@@ -23,7 +21,7 @@ Phone (Spesa app, GitHub Pages)  <-->  Apps Script web app  <-->  Google Sheet "
 * **Offline:** every tap is saved on the phone first, then sent when there is
   signal (also in the background after the app is closed). The cloud icon at
   the top shows the state; a red number means changes waiting to be sent.
-* **Merge rule (D9):** if two people change the same item while offline,
+* **Merge rule:** if two people change the same item while offline,
   "ticked" wins, and for quantity and note the latest change wins.
 * **Status values in the Sheet:** `open` (to buy), `done` (ticked or not
   needed), `missing` ("non c'era", still to buy).
@@ -143,7 +141,7 @@ That is the whole access list.
 
 Claude can keep editing the `list` tab through the Sheets connector, as now:
 add rows (an `id` is filled in automatically on the next sync if left blank),
-set `status` to `open` to put an item on the list, fix names (D13). Keep the
+set `status` to `open` to put an item on the list, fix names (everyday Italian, with the English shelf name in brackets when it isn't obvious in a UK shop). Keep the
 aisle text exactly as in the existing rows; the app shows aisles in the order
 they first appear in the Sheet, so keep rows grouped by aisle in Aldi order.
 
