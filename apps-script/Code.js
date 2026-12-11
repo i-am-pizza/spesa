@@ -3,8 +3,8 @@
  *
  * Deployed as a web app ("Execute as: me", "Anyone"). Every call except
  * login needs a session token. A session is only issued after a Google
- * sign-in has been verified AND that Google account is an editor (or the
- * owner) of the Spesa Sheet. So access is managed by sharing the Sheet:
+ * sign-in has been verified AND that Google account can edit the Spesa
+ * Sheet (Editor, or Shared drive Manager, Content manager or Contributor). So access is managed by sharing the Sheet:
  * share it to add someone, remove them from the Sheet to lock them out.
  *
  * No email addresses or secrets live in this code. CLIENT_ID below is the
@@ -55,17 +55,35 @@ function doPost(e) {
   }
 }
 
-/* ---------- who may use the app: the Sheet's editors ---------- */
+/* ---------- who may use the app: people who can edit the Sheet ---------- */
+
+// Drive roles that can edit. In a Shared drive these are Manager (organizer),
+// Content manager (fileOrganizer) and Contributor (writer); on a normal file,
+// owner and Editor (writer). Viewers and commenters are not allowed in.
+const EDIT_ROLES = ['owner', 'organizer', 'fileOrganizer', 'writer'];
 
 function sheetEditors_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('sheet_editors');
   if (hit) return JSON.parse(hit);
+  const emails = [];
+  // The Drive permission list includes access inherited from a Shared drive.
+  let pageToken;
+  do {
+    const res = Drive.Permissions.list(SHEET_ID, {
+      supportsAllDrives: true, pageSize: 100, pageToken: pageToken,
+      fields: 'nextPageToken,permissions(emailAddress,role,type)'
+    });
+    (res.permissions || []).forEach(function (p) {
+      if (p.type === 'user' && EDIT_ROLES.indexOf(p.role) !== -1) emails.push(p.emailAddress);
+    });
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+  // Also people added directly to the file (normal My Drive sharing).
   const ss = SpreadsheetApp.openById(SHEET_ID);
-  const emails = ss.getEditors().map(function (u) { return u.getEmail(); });
-  const owner = ss.getOwner();
-  if (owner) emails.push(owner.getEmail());
-  const list = emails.map(function (e) { return String(e || '').toLowerCase(); }).filter(String);
+  ss.getEditors().forEach(function (u) { emails.push(u.getEmail()); });
+  const list = emails.map(function (e) { return String(e || '').toLowerCase(); })
+    .filter(function (e, i, a) { return e && a.indexOf(e) === i; });
   cache.put('sheet_editors', JSON.stringify(list), EDITORS_CACHE_SECONDS);
   return list;
 }
@@ -370,5 +388,5 @@ function checkSetup() {
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
   console.log('Sheet OK: ' + t.rows.length + ' rows in "' + LIST_TAB + '".');
   console.log('CLIENT_ID set: ' + Boolean(CLIENT_ID));
-  console.log('People allowed (Sheet editors and owner): ' + sheetEditors_().length);
+  console.log('People allowed (can edit the Sheet): ' + sheetEditors_().length);
 }

@@ -12,9 +12,11 @@ Phone (Spesa app, GitHub Pages)  <-->  Apps Script web app  <-->  Google Sheet "
   works with no signal                  applies changes, logs them  Claude edits it too
 ```
 
-* **Who can use it:** anyone the Spesa Sheet is shared with as an editor (plus
-  its owner). To add someone, share the Sheet with them. To remove someone,
-  remove them from the Sheet; they are locked out within 5 minutes.
+* **Who can use it:** anyone who can edit the Spesa Sheet: Editors of the
+  file, or members of its Shared drive as Manager, Content manager or
+  Contributor. Viewers and commenters cannot. To add someone, share the Sheet
+  (or the Shared drive) with them. To remove someone, take that access away;
+  they are locked out within 5 minutes.
 * **No secrets in this repo.** No email addresses, keys or passwords. The two
   values in `docs/config.js` (the Apps Script URL and the Google sign-in
   client ID) are public by design: every browser that opens the app sees them.
@@ -134,8 +136,9 @@ it is still there in the drawer list.
 
 ### 5. Share the Sheet
 
-Share the Spesa Sheet (as **Editor**) with each person who should use the app.
-That is the whole access list.
+Give each person who should use the app edit access to the Spesa Sheet:
+either share the file with them as **Editor**, or add them to its Shared drive
+as Contributor or above. That is the whole access list.
 
 ## For Claude
 

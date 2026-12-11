@@ -22,13 +22,14 @@ test('rejects calls without a session', () => {
   assert.deepStrictEqual(api.post({ action: 'sync', ops: [] }), { ok: false, error: 'auth' });
 });
 
-test('only Sheet editors and the owner can sign in', () => {
+test('only people who can edit the Sheet (incl. Shared drive members) can sign in', () => {
   const api = fresh();
   login(api, 'owner@example.com', 'Owner');
   login(api, 'Anna@Example.com', 'Anna');
-  const r = api.post({ action: 'login', idToken: api.issueToken('stranger@example.com', 'X') });
-  assert.strictEqual(r.ok, false);
-  assert.strictEqual(r.error, 'not_allowed');
+  for (const who of ['stranger@example.com', 'viewer@example.com', 'commenter@example.com']) {
+    const r = api.post({ action: 'login', idToken: api.issueToken(who, 'X') });
+    assert.strictEqual(r.error, 'not_allowed', who);
+  }
 });
 
 test('a token for another app is refused', () => {

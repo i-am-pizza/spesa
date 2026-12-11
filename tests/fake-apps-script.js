@@ -31,9 +31,18 @@ function load({ list, history, editors, clientId = 'test-client' }) {
     SpreadsheetApp: {
       openById: () => ({
         getSheetByName: (n) => sheets[n],
-        getEditors: () => editors.slice(1).map((e) => ({ getEmail: () => e })),
-        getOwner: () => ({ getEmail: () => editors[0] })
+        getEditors: () => [], // Shared drive file: members are not listed here
+        getOwner: () => null
       })
+    },
+    Drive: {
+      Permissions: {
+        list: () => ({
+          permissions: editors.map((e, i) => ({ emailAddress: e, role: i === 0 ? 'organizer' : 'fileOrganizer', type: 'user' }))
+            .concat([{ emailAddress: 'viewer@example.com', role: 'reader', type: 'user' },
+              { emailAddress: 'commenter@example.com', role: 'commenter', type: 'user' }])
+        })
+      }
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
