@@ -2,7 +2,7 @@
    queued syncs in the background (Chrome Background Sync). */
 importScripts('config.js', 'store.js');
 
-const CACHE = 'spesa-shell-v1';
+const CACHE = 'spesa-shell-v2';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'store.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png'
