@@ -82,8 +82,10 @@ const server = http.createServer((req, res) => {
   // 2a. Notes: only an icon in the list, the full note in the item panel
   assert.strictEqual(await page.isVisible('.row[data-id="26"] .note-flag'), true);
   assert.doesNotMatch(await page.textContent('.row[data-id="26"]'), /ricomposto/);
-  await page.click('.row[data-id="26"] .row-qty');
+  // Tapping the name opens the item panel and does not tick it
+  await page.click('.row[data-id="26"] .row-main');
   assert.match(await page.inputValue('#noteInput'), /NON da Aldi/);
+  assert.strictEqual(await page.$eval('.row[data-id="26"]', (r) => r.classList.contains('is-done')), false);
   await page.waitForTimeout(400);
   await shot('1c-note-panel');
   await page.mouse.click(180, 30);
@@ -101,7 +103,7 @@ const server = http.createServer((req, res) => {
   assert.strictEqual(await page.isVisible('.row[data-id="1"]'), true);
 
   // 3. Tick an item: it goes to the trolley and is written to the Sheet as Anna
-  await page.click('.row[data-id="18"] .row-main');
+  await page.click('.row[data-id="18"] .row-check');
   await page.waitForFunction(() => !document.querySelector('.aisle .row[data-id="18"]:not(.is-done)'));
   await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null);
   assert.strictEqual(api.sheets.list.data[4][5], 'done');
@@ -121,9 +123,9 @@ const server = http.createServer((req, res) => {
 
   // 5. Offline: tick two items, reload the app with no signal, still there
   await ctx.setOffline(true);
-  await page.click('.row[data-id="1"] .row-main');
+  await page.click('.row[data-id="1"] .row-check');
   await page.waitForTimeout(400);
-  await page.click('.row[data-id="2"] .row-main');
+  await page.click('.row[data-id="2"] .row-check');
   await page.waitForTimeout(800);
   assert.strictEqual(await page.textContent('#syncBtn .badge'), '2');
   await page.reload();
@@ -146,7 +148,7 @@ const server = http.createServer((req, res) => {
   assert.strictEqual(await page.isVisible('.row[data-id="31"]'), false); // catalogue starts folded
   await shot('4a-catalogue-folded');
   await page.click('.aisle-head[data-aisle="🥣 Dispensa e snack"]');
-  await page.click('.row[data-id="31"] .row-main');
+  await page.click('.row[data-id="31"] .row-check');
   await page.fill('#searchInput', 'Ceci (chickpeas)');
   await page.waitForSelector('[data-act="new"]');
   await page.click('[data-act="new"]');
@@ -169,6 +171,16 @@ const server = http.createServer((req, res) => {
   assert.match(hist, /Anna/);
   assert.match(hist, /Ceci \(chickpeas\)/);
   await shot('6-history');
+
+  // 8b. Restore from history: Uva was ticked by mistake, put it back on the list
+  const uva = page.locator('.hist li', { hasText: 'Uva' }).first();
+  assert.strictEqual(await page.locator('.hist li', { hasText: 'Burro senza sale' }).locator('[data-act="restore"]').count(), 3); // quantity, note and status are separate
+  await uva.locator('[data-act="restore"]').click();
+  for (let i = 0; i < 50 && api.sheets.list.data[2][5] !== 'open'; i++) await page.waitForTimeout(100);
+  assert.strictEqual(api.sheets.list.data[2][5], 'open');
+  await page.waitForFunction(() => /da comprare/.test(document.querySelector('.hist li').textContent));
+  assert.match(await page.textContent('.hist li'), /Uva/);
+  await shot('6b-history-restored');
 
   // 9. Changes made by someone else show up
   const bea = api.post({ action: 'login', idToken: api.issueToken('bea@example.com', 'Bea') }).session;

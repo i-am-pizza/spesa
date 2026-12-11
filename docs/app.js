@@ -8,6 +8,7 @@
 
   /* ---------- icons (Material Symbols paths) ---------- */
   const P = {
+    undo: 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     remove: 'M19 13H5v-2h14v2z',
@@ -274,9 +275,9 @@
   function shopRow(i) {
     const cls = ['row', i.status === 'done' ? 'is-done' : '', i.status === 'missing' ? 'is-missing' : ''].join(' ');
     return `<li><div class="${cls}" data-id="${esc(i.id)}">
-      <button class="row-main" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(i.item)}${i.status === 'done' ? t('ariaTaken') : ''}">
-        <span class="check">${icon('check')}</span>${rowText(i)}
-      </button>${qtyCell(i)}</div></li>`;
+      <button class="row-check" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(t('tickAria', i.item))}${i.status === 'done' ? t('ariaTaken') : ''}">
+        <span class="check">${icon('check')}</span></button>
+      <button class="row-main" data-act="edit" aria-label="${esc(t('detailsAria', i.item))}">${rowText(i)}</button>${qtyCell(i)}</div></li>`;
   }
 
   function shopView() {
@@ -327,9 +328,9 @@
         rows.map((i) => {
           const on = i.status !== 'done';
           return `<li><div class="row ${on ? 'in-list' : ''}" data-id="${esc(i.id)}">
-            <button class="row-main" data-act="toggle" aria-pressed="${on}" aria-label="${esc(i.item)}${on ? t('ariaInList') : ''}">
-              <span class="check">${icon(on ? 'check' : 'add')}</span>${rowText(i)}
-            </button>${qtyCell(i)}</div></li>`;
+            <button class="row-check" data-act="toggle" aria-pressed="${on}" aria-label="${esc(i.item)}${on ? t('ariaInList') : ''}">
+              <span class="check">${icon(on ? 'check' : 'add')}</span></button>
+            <button class="row-main" data-act="edit" aria-label="${esc(t('detailsAria', i.item))}">${rowText(i)}</button>${qtyCell(i)}</div></li>`;
         }).join('') + '</ul></section>';
     }
     return html + '</div>';
@@ -344,6 +345,42 @@
     return d.toLocaleDateString(t('locale'), { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
+  // What a history entry changed, and what it was before, so it can be put back.
+  const STATUS_OF = { spuntato: 'done', 'da comprare': 'open', 'non trovato': 'missing' };
+  function histChange(h) {
+    const detail = String(h.detail || '');
+    if (h.action === 'aggiunto') return { field: 'status', after: 'open', before: 'done' };
+    if (STATUS_OF[h.action]) {
+      const m = detail.match(/^era (.*)$/);
+      return m && STATUS_OF[m[1]] ? { field: 'status', after: STATUS_OF[h.action], before: STATUS_OF[m[1]] } : null;
+    }
+    if (h.action === 'quantità' || h.action === 'nota') {
+      const parts = detail.split(' → ');
+      if (parts.length !== 2) return null;
+      const v = (x) => (x === '-' ? '' : x);
+      return { field: h.action === 'quantità' ? 'qty' : 'note', after: v(parts[1]), before: v(parts[0]) };
+    }
+    return null;
+  }
+  // Only the latest change to each item and field can be restored, and only while it still stands.
+  function restorable(h, seen) {
+    const c = histChange(h);
+    if (!c) return null;
+    const key = h.item_id + '|' + c.field;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const it = findItem(h.item_id);
+    if (!it || String(it[c.field] == null ? '' : it[c.field]) !== String(c.after)) return null;
+    return c;
+  }
+  function restore(h) {
+    const c = histChange(h);
+    const it = c && findItem(h.item_id);
+    if (!it) return;
+    change(it.id, c.field, c.field === 'qty' && c.before !== '' ? Number(c.before) || c.before : c.before);
+    snack(c.field === 'status' && c.before !== 'done' ? t('backOnList', it.item) : t('restored', it.item));
+  }
+
   function historyView() {
     let html = '';
     if (S.queue.length) {
@@ -352,7 +389,8 @@
     if (!S.history.length) return html + `<div class="empty"><div class="big">🕘</div><h2>${t('histEmpty')}</h2><p>${t('histEmptyP')}</p></div>`;
     let current = '';
     let open = false;
-    for (const h of S.history) {
+    const seen = new Set();
+    S.history.forEach((h, n) => {
       const d = new Date(h.time);
       const label = isNaN(d) ? '' : dayLabel(d);
       if (label !== current) {
@@ -363,8 +401,8 @@
       const tm = isNaN(d) ? '' : d.toLocaleTimeString(t('locale'), { hour: '2-digit', minute: '2-digit' });
       html += `<li><span class="who">${esc((h.user || '?').charAt(0).toUpperCase())}</span>
         <span class="what"><b>${esc(h.user)}</b> · ${esc(t('action', h.action))}<br>${esc(h.item)}${h.detail ? `<small>${esc(t('detail', h.detail))}</small>` : ''}</span>
-        <time>${esc(tm)}</time></li>`;
-    }
+        <span class="hist-side"><time>${esc(tm)}</time>${restorable(h, seen) ? `<button class="btn text small" data-act="restore" data-n="${n}">${icon('undo')}${t('restore')}</button>` : ''}</span></li>`;
+    });
     if (open) html += '</ul>';
     if (S.lastSync) html += `<p class="empty" style="padding:24px">${t('lastUpdate')}: ${new Date(S.lastSync).toLocaleString(t('locale'), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</p>`;
     return html;
@@ -632,6 +670,7 @@
         case 'cart': S.cartOpen = !S.cartOpen; return render();
         case 'aisle': return toggleAisle(b.dataset.aisle);
         case 'new': return newItemSheet(b.dataset.name);
+        case 'restore': return restore(S.history[Number(b.dataset.n)]);
         case 'clear-search': S.search = ''; S.focusSearch = true; return render();
       }
     });
