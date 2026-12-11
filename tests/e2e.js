@@ -73,6 +73,16 @@ const server = http.createServer((req, res) => {
   assert.match(await page.textContent('#subtitle'), /10 da comprare/);
   await shot('1-shop');
 
+  // 2a. Notes: only an icon in the list, the full note in the item panel
+  assert.strictEqual(await page.isVisible('.row[data-id="26"] .note-flag'), true);
+  assert.doesNotMatch(await page.textContent('.row[data-id="26"]'), /ricomposto/);
+  await page.click('.row[data-id="26"] .row-qty');
+  assert.match(await page.inputValue('#noteInput'), /NON da Aldi/);
+  await page.waitForTimeout(400);
+  await shot('1c-note-panel');
+  await page.mouse.click(180, 30);
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+
   // 2b. Aisles fold and unfold, and stay folded after a restart
   const fruit = '.aisle-head[data-aisle="🥬 Frutta e verdura"]';
   await page.click(fruit);
@@ -132,6 +142,7 @@ const server = http.createServer((req, res) => {
   await page.click('.aisle-head[data-aisle="🥣 Dispensa e snack"]');
   await page.click('.row[data-id="31"] .row-main');
   await page.fill('#searchInput', 'Ceci (chickpeas)');
+  await page.waitForSelector('[data-act="new"]');
   await page.click('[data-act="new"]');
   await page.click('#aisleChips [data-aisle="🥣 Dispensa e snack"]');
   await page.click('[data-sheet="plus"]');
@@ -160,7 +171,22 @@ const server = http.createServer((req, res) => {
   await page.click('#syncBtn');
   await page.waitForFunction(() => !document.querySelector('.aisle:not(:last-child) .row[data-id="44"]:not(.is-done)'));
 
-  // 10. Dark mode screenshot
+  // 10. Theme switch in the account menu: Scuro, survives a restart, back to Automatico
+  await page.click('#avatarBtn');
+  await page.click('[data-theme-choice="dark"]');
+  assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'dark');
+  await page.waitForTimeout(400);
+  await shot('8-account-dark');
+  await page.mouse.click(180, 30);
+  await page.reload();
+  await page.waitForSelector('.aisle-head');
+  assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'dark');
+  await page.click('#avatarBtn');
+  await page.click('[data-theme-choice="auto"]');
+  assert.strictEqual(await page.getAttribute('html', 'data-theme'), 'light');
+  await page.mouse.click(180, 30);
+
+  // 11. Automatic theme follows the phone
   if (SHOTS) {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector('#snackbar').classList.remove('show'); });

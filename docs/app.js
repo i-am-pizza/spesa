@@ -23,6 +23,7 @@
     expand: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z',
     block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8z',
     more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+    note: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z',
     info: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
     logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5-5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z'
   };
@@ -249,12 +250,12 @@
   // Right-hand column: quantity (or "…" when none). Tapping it opens the item panel.
   function qtyCell(i) {
     const inner = i.qty ? `<span class="qty"><span class="qty-num">${esc(i.qty)}</span><span class="qty-x">pz</span></span>` : `<span class="qty-none">${icon('more')}</span>`;
-    return `<button class="row-qty" data-act="edit" aria-label="Quantità e nota: ${esc(i.item)}">${inner}</button>`;
+    return `<button class="row-qty" data-act="edit" aria-label="${i.note ? 'Leggi la nota, quantità' : 'Quantità e nota'}: ${esc(i.item)}">${inner}</button>`;
   }
 
   function rowText(i) {
-    return `<span class="row-text"><span class="name">${esc(i.item)}${i.pending ? '<span class="pending-dot" title="Da inviare"></span>' : ''}</span>
-      ${i.note ? `<span class="note">${icon('info')}<span>${esc(i.note)}</span></span>` : ''}
+    return `<span class="row-text"><span class="name">${esc(i.item)}${i.note ? `<span class="note-flag" title="C'è una nota">${icon('note')}</span>` : ''}${i.pending ? '<span class="pending-dot" title="Da inviare"></span>' : ''}</span>
+
       ${i.status === 'missing' ? `<span class="chip">${icon('block')}Non c'era</span>` : ''}</span>`;
   }
 
@@ -389,14 +390,14 @@
     openSheet(`
       <h2>${esc(it.item)}</h2>
       <div class="sub">${esc(it.aisle)}${it.updated_by ? ` · ultima modifica: ${esc(it.updated_by)}` : ''}</div>
+      <div class="label">${icon('note')}Nota</div>
+      <textarea id="noteInput" class="field note-field ${startNote ? 'has-note' : ''}" rows="${startNote ? 3 : 2}" placeholder="Es. solo se è buona, va bene simile…">${esc(startNote)}</textarea>
       <div class="label">Quantità</div>
       <div class="stepper">
         <button data-sheet="minus" aria-label="Meno">${icon('remove')}</button>
         <output id="qtyOut">${qty || '–'}</output>
         <button data-sheet="plus" aria-label="Più">${icon('add')}</button>
       </div>
-      <div class="label">Nota</div>
-      <textarea id="noteInput" class="field" rows="2" placeholder="Es. solo se è buona, va bene simile…">${esc(startNote)}</textarea>
       <div class="actions">${statusBtns}${mainBtn}</div>`,
     () => {
       const note = $('#noteInput').value.trim();
@@ -473,11 +474,22 @@
     openSheet(`
       <h2>${esc(u.name || '')}</h2>
       <div class="sub">${esc(u.email || '')}<br>Ultimo aggiornamento: ${esc(when)}${S.queue.length ? ` · ${S.queue.length} modifiche in attesa` : ''}</div>
+      <div class="label">Tema</div>
+      <div class="segmented" role="radiogroup" aria-label="Tema">
+        ${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([v, l]) =>
+          `<button role="radio" data-theme-choice="${v}" aria-checked="${self.SpesaTheme.get() === v}">${l}</button>`).join('')}
+      </div>
       <ul class="menu-list">
         <li><button data-sheet="sync">${icon('sync')}Aggiorna ora</button></li>
         <li><button data-sheet="logout">${icon('logout')}Esci</button></li>
       </ul>`);
     $('#sheet').onclick = async (e) => {
+      const t = e.target.closest('[data-theme-choice]');
+      if (t) {
+        self.SpesaTheme.set(t.dataset.themeChoice);
+        $('#sheet').querySelectorAll('[data-theme-choice]').forEach((x) => x.setAttribute('aria-checked', String(x === t)));
+        return;
+      }
       const b = e.target.closest('[data-sheet]');
       if (!b) return;
       closeSheet();
