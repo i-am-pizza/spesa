@@ -12,7 +12,7 @@
  * browser that signs in), not a password or key.
  */
 
-const CLIENT_ID = ''; // OAuth "Web application" client ID, same value as docs/config.js
+const CLIENT_ID = '575937496571-nokflhouvrcp5jjnr43coivdm2i4l1qj.apps.googleusercontent.com'; // OAuth "Web application" client ID, same value as docs/config.js
 const SHEET_ID = '1_RLDL6P89J_es3a0MFTGbOw52HmzPdg1fUwyNYeq8FU';
 const LIST_TAB = 'list';
 const HISTORY_TAB = 'history';

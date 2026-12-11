@@ -65,7 +65,7 @@ function load({ list, history, editors, clientId = 'test-client' }) {
   };
   vm.createContext(ctx);
   let code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.js'), 'utf8');
-  code = code.replace("const CLIENT_ID = '';", `const CLIENT_ID = '${clientId}';`);
+  code = code.replace(/const CLIENT_ID = '[^']*';/, `const CLIENT_ID = '${clientId}';`);
   vm.runInContext(code, ctx);
   return {
     sheets, props, cache,
