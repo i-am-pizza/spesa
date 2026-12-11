@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Spesa</title>
+  <meta name="description" content="La lista della spesa di famiglia">
+  <meta name="theme-color" content="#F8FAF0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#11140E" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Sign-in -->
+  <section id="signin" class="signin" hidden>
+    <img src="icons/icon-192.png" alt="" class="signin-logo" width="96" height="96">
+    <h1>Spesa</h1>
+    <p class="signin-sub">La lista della spesa di famiglia</p>
+    <div id="gsiButton" class="gsi-button"></div>
+    <p id="signinMsg" class="signin-msg" role="status"></p>
+  </section>
+
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="titles">
+        <h1 id="title">Spesa</h1>
+        <div id="subtitle" class="subtitle"></div>
+      </div>
+      <button id="syncBtn" class="icon-btn" aria-label="Sincronizza"></button>
+      <button id="avatarBtn" class="avatar" aria-label="Account"></button>
+    </header>
+
+    <main id="main"></main>
+
+    <button id="fab" class="fab" hidden></button>
+
+    <nav class="navbar" aria-label="Sezioni">
+      <button data-view="shop" class="nav-item"></button>
+      <button data-view="catalogue" class="nav-item"></button>
+      <button data-view="history" class="nav-item"></button>
+    </nav>
+  </div>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+</body>
+</html>

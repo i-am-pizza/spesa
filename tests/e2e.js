@@ -1,0 +1,160 @@
+// node tests/e2e.js [screenshot-dir]
+// Drives the real app in headless Chromium (Pixel phone), with Google sign-in
+// stubbed and the API answered by apps-script/Code.js running on a fake Sheet.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { chromium, devices } = require('playwright');
+const { load } = require('./fake-apps-script');
+const fixture = require('./fixture');
+
+const ROOT = path.join(__dirname, '..', 'docs');
+const SHOTS = process.argv[2];
+const API = 'https://script.google.com/macros/s/TEST/exec';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\/spesa/, '');
+  if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+(async () => {
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}/spesa/`;
+  const api = load(JSON.parse(JSON.stringify(fixture)));
+  let apiCalls = 0;
+
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], locale: 'it-IT', timezoneId: 'Europe/London' });
+  await ctx.route('**/config.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `self.SPESA_CONFIG = { API_URL: '${API}', GOOGLE_CLIENT_ID: 'test-client' };`
+  }));
+  await ctx.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.google = { accounts: { id: {
+      initialize(o) { window.__gsi = o; },
+      prompt() {},
+      renderButton(el) { el.innerHTML = '<button id="fakeGoogle">Continua con Google</button>';
+        el.firstChild.onclick = () => window.__gsi.callback({ credential: window.__nextToken }); }
+    } } };`
+  }));
+  await ctx.route(API, async (route) => {
+    apiCalls++;
+    const body = JSON.parse(route.request().postData());
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(api.post(body)), headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, name + '.png') });
+
+  // 1. Stranger is refused
+  await page.goto(base);
+  await page.evaluate((t) => { window.__nextToken = t; }, api.issueToken('stranger@example.com', 'Stranger'));
+  await page.click('#fakeGoogle');
+  await page.waitForSelector('.signin-msg.err');
+  assert.match(await page.textContent('#signinMsg'), /non ha accesso/);
+  await shot('0-refused');
+
+  // 2. Family member signs in and sees the list in aisle order
+  await page.evaluate((t) => { window.__nextToken = t; }, api.issueToken('anna@example.com', 'Anna'));
+  await page.click('#fakeGoogle');
+  await page.waitForSelector('.row');
+  const aisles = await page.$$eval('.aisle-head', (els) => els.map((e) => e.firstChild.textContent.trim()));
+  assert.deepStrictEqual(aisles, ['🥬 Frutta e verdura', '🧀 Latticini e banco frigo', '🍗 Carne e alternative', '🥣 Dispensa e snack', '🧺 Casa', '❄️ Surgelati (per ultimi)']);
+  assert.match(await page.textContent('#subtitle'), /10 da comprare/);
+  await shot('1-shop');
+
+  // 3. Tick an item: it goes to the trolley and is written to the Sheet as Anna
+  await page.click('.row[data-id="18"] .row-main');
+  await page.waitForFunction(() => !document.querySelector('.aisle .row[data-id="18"]:not(.is-done)'));
+  await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null);
+  assert.strictEqual(api.sheets.list.data[4][5], 'done');
+  assert.strictEqual(api.sheets.list.data[4][6], 'Anna');
+  assert.match(await page.textContent('.cart-toggle'), /Nel carrello \(1\)/);
+
+  // 4. Edit sheet: quantity +1, mark "non c'è" with a note
+  await page.click('.row[data-id="21"] .row-edit');
+  await page.click('[data-sheet="plus"]');
+  await page.fill('#noteInput', 'finito oggi');
+  await shot('2-edit-sheet');
+  await page.click('[data-sheet="missing"]');
+  await page.waitForFunction(() => document.querySelector('.row[data-id="21"].is-missing'));
+  await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null);
+  const burro = api.sheets.list.data[5];
+  assert.deepStrictEqual([burro[3], burro[4], burro[5]], [1, 'finito oggi', 'missing']);
+
+  // 5. Offline: tick two items, reload the app with no signal, still there
+  await ctx.setOffline(true);
+  await page.click('.row[data-id="1"] .row-main');
+  await page.waitForTimeout(400);
+  await page.click('.row[data-id="2"] .row-main');
+  await page.waitForTimeout(800);
+  assert.strictEqual(await page.textContent('#syncBtn .badge'), '2');
+  await page.reload();
+  await page.waitForSelector('.row');
+  assert.strictEqual(await page.textContent('#syncBtn .badge'), '2');
+  assert.match(await page.textContent('#subtitle'), /7 da comprare · 3 nel carrello/);
+  await shot('3-offline');
+  assert.strictEqual(api.sheets.list.data[1][5], 'open');
+
+  // 6. Signal back: the queue is sent by itself
+  await ctx.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null, null, { timeout: 5000 });
+  assert.strictEqual(api.sheets.list.data[1][5], 'done');
+  assert.strictEqual(api.sheets.list.data[2][5], 'done');
+
+  // 7. Catalogue: re-add Sale, add a new item through search
+  await page.click('.nav-item[data-view="catalogue"]');
+  await page.click('.row[data-id="31"] .row-main');
+  await page.fill('#searchInput', 'Ceci (chickpeas)');
+  await page.click('[data-act="new"]');
+  await page.click('[data-aisle="🥣 Dispensa e snack"]');
+  await page.click('[data-sheet="plus"]');
+  await shot('4-new-item');
+  await page.click('[data-sheet="save"]');
+  await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null);
+  const ceci = api.sheets.list.data.find((r) => r[2] === 'Ceci (chickpeas)');
+  assert.ok(ceci && ceci[5] === 'open' && ceci[3] === 1, JSON.stringify(ceci));
+  assert.strictEqual(api.sheets.list.data[7][5], 'open');
+  await page.fill('#searchInput', '');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('5-catalogue');
+
+  // 8. History shows who did what
+  await page.click('.nav-item[data-view="history"]');
+  await page.waitForSelector('.hist li');
+  const hist = await page.textContent('.hist');
+  assert.match(hist, /Anna/);
+  assert.match(hist, /Ceci \(chickpeas\)/);
+  await shot('6-history');
+
+  // 9. Changes made by someone else show up
+  const bea = api.post({ action: 'login', idToken: api.issueToken('bea@example.com', 'Bea') }).session;
+  api.post({ action: 'sync', session: bea, ops: [{ opId: 'bea1', type: 'status', id: '44', value: 'done', at: new Date().toISOString() }] });
+  await page.click('.nav-item[data-view="shop"]');
+  await page.click('#syncBtn');
+  await page.waitForFunction(() => !document.querySelector('.aisle:not(:last-child) .row[data-id="44"]:not(.is-done)'));
+
+  // 10. Dark mode screenshot
+  if (SHOTS) {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector('#snackbar').classList.remove('show'); });
+    await page.waitForTimeout(600);
+    await shot('7-dark');
+  }
+
+  assert.deepStrictEqual(errors, [], 'console errors: ' + errors.join('\n'));
+  console.log(`e2e ok (${apiCalls} API calls)`);
+  await browser.close();
+  server.close();
+})().catch((e) => { console.error(e); process.exit(1); });
