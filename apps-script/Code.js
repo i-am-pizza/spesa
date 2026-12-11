@@ -388,5 +388,8 @@ function checkSetup() {
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
   console.log('Sheet OK: ' + t.rows.length + ' rows in "' + LIST_TAB + '".');
   console.log('CLIENT_ID set: ' + Boolean(CLIENT_ID));
-  console.log('People allowed (can edit the Sheet): ' + sheetEditors_().length);
+  CacheService.getScriptCache().remove('sheet_editors'); // always a fresh list here
+  const allowed = sheetEditors_();
+  console.log('People allowed (can edit the Sheet): ' + allowed.length);
+  allowed.forEach(function (e) { console.log('  allowed: ' + e); });
 }
