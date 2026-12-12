@@ -138,13 +138,12 @@ main { padding: 0 0 calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)); max
   transition: opacity .25s, transform .25s, background .2s;
 }
 .row-check {
-  width: 68px; flex: none; display: grid; place-items: center;
-  border-right: 1px solid var(--outline-variant);
+  width: 52px; flex: none; display: grid; place-items: center; padding-left: 6px;
 }
 .row-check:active { background: var(--surface-high); }
 .row-main {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px;
-  padding: 12px 8px 12px 16px; text-align: left;
+  padding: 12px 8px 12px 8px; text-align: left;
 }
 .row-main:active { background: var(--surface-high); }
 .row-qty {
@@ -165,11 +164,11 @@ main { padding: 0 0 calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)); max
 }
 .chip svg { width: 14px; height: 14px; }
 .check {
-  width: 36px; height: 36px; flex: none; border-radius: 50%;
+  width: 30px; height: 30px; flex: none; border-radius: 50%;
   border: 2.5px solid var(--outline); display: grid; place-items: center; color: transparent;
   transition: background .15s, border-color .15s, color .15s;
 }
-.check svg { width: 22px; height: 22px; }
+.check svg { width: 20px; height: 20px; }
 .row.is-done .check, .row.ticking .check { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .row.ticking { background: var(--primary-container); }
 .row.ticking .name { text-decoration: line-through; }
