@@ -73,7 +73,14 @@ const server = http.createServer((req, res) => {
   await page.waitForSelector('#tour');
   await page.waitForTimeout(300);
   await shot('0b-tour');
-  for (let k = 0; k < 4; k++) await page.click('[data-tour="next"]');
+  assert.strictEqual(await page.$('[data-tour="back"]'), null); // no Back on the first card
+  await page.click('[data-tour="next"]');
+  await page.click('[data-tour="back"]');
+  assert.match(await page.textContent('#tour h2'), /Benvenuto/);
+  await page.click('[data-tour="next"]');
+  await page.waitForTimeout(200);
+  await shot('0c-tour-2');
+  for (let k = 0; k < 3; k++) await page.click('[data-tour="next"]');
   assert.strictEqual(await page.isVisible('[data-tour="skip"]'), false);
   await page.click('[data-tour="next"]');
   assert.strictEqual(await page.$('#tour'), null);

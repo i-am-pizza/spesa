@@ -381,7 +381,7 @@ li.armed.swipe-l .swipe-left { filter: saturate(1.6) brightness(.95); }
   display: grid; place-items: center; padding: 24px; animation: fade .2s;
 }
 .tour-card {
-  width: 100%; max-width: 400px; background: var(--surface); color: var(--on-surface);
+  position: relative; width: 100%; max-width: 400px; background: var(--surface); color: var(--on-surface);
   border-radius: 28px; padding: 28px 24px 20px; text-align: center;
 }
 .tour-emoji { font-size: 56px; line-height: 1; margin-bottom: 12px; }
@@ -391,3 +391,9 @@ li.armed.swipe-l .swipe-left { filter: saturate(1.6) brightness(.95); }
 .tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--outline-variant); }
 .tour-dots span.on { background: var(--primary); width: 22px; border-radius: 4px; }
 .tour-actions { display: flex; justify-content: space-between; align-items: center; }
+.tour-skip {
+  position: absolute; top: 12px; right: 12px; height: 40px; padding: 0 14px; border-radius: 20px;
+  font-size: 14px; font-weight: 500; color: var(--on-surface-variant);
+}
+.tour-skip:active { background: var(--surface-high); }
+.tour-actions .btn.text { padding: 0 12px; margin-left: -12px; }
