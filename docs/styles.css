@@ -360,3 +360,34 @@ textarea.field { min-height: 88px; }
 .segmented button { flex: 1; height: 44px; font-size: 14px; font-weight: 500; border-left: 1px solid var(--outline); }
 .segmented button:first-child { border-left: 0; }
 .segmented button[aria-checked="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+
+/* swipe: right = got it, left = not there */
+li.swipeable { position: relative; touch-action: pan-y; overflow: hidden; }
+li.swipeable .row { position: relative; z-index: 1; }
+.swipe-bg {
+  position: absolute; inset: 0; display: none; align-items: center; gap: 10px; padding: 0 24px;
+  font-size: 16px; font-weight: 600;
+}
+.swipe-bg svg { width: 26px; height: 26px; }
+.swipe-right { justify-content: flex-start; background: var(--primary-container); color: var(--on-primary-container); }
+.swipe-left { justify-content: flex-end; background: var(--warn-container); color: var(--on-warn-container); }
+li.swipe-r .swipe-right, li.swipe-l .swipe-left { display: flex; }
+li.armed.swipe-r .swipe-right { background: var(--primary); color: var(--on-primary); }
+li.armed.swipe-l .swipe-left { filter: saturate(1.6) brightness(.95); }
+
+/* first-run tour */
+.tour {
+  position: fixed; inset: 0; z-index: 40; background: var(--scrim);
+  display: grid; place-items: center; padding: 24px; animation: fade .2s;
+}
+.tour-card {
+  width: 100%; max-width: 400px; background: var(--surface); color: var(--on-surface);
+  border-radius: 28px; padding: 28px 24px 20px; text-align: center;
+}
+.tour-emoji { font-size: 56px; line-height: 1; margin-bottom: 12px; }
+.tour-card h2 { margin: 0 0 8px; font-size: 24px; font-weight: 500; }
+.tour-card p { margin: 0 0 20px; font-size: 17px; line-height: 25px; color: var(--on-surface-variant); }
+.tour-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 20px; }
+.tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--outline-variant); }
+.tour-dots span.on { background: var(--primary); width: 22px; border-radius: 4px; }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; }

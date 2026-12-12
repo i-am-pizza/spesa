@@ -11,6 +11,7 @@
     undo: 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
     settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
     share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+    help: 'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     remove: 'M19 13H5v-2h14v2z',
@@ -278,7 +279,9 @@
 
   function shopRow(i) {
     const cls = ['row', i.status === 'done' ? 'is-done' : '', i.status === 'missing' ? 'is-missing' : ''].join(' ');
-    return `<li><div class="${cls}" data-id="${esc(i.id)}">
+    const right = i.status === 'done' ? `${icon('add')}${t('swipeBack')}` : `${icon('check')}${t('swipeDone')}`;
+    const left = i.status === 'done' ? '' : `<span class="swipe-bg swipe-left">${i.status === 'missing' ? `${icon('add')}${t('swipeBack')}` : `${t('swipeMissing')}${icon('block')}`}</span>`;
+    return `<li class="swipeable"><span class="swipe-bg swipe-right">${right}</span>${left}<div class="${cls}" data-id="${esc(i.id)}">
       <button class="row-check" data-act="tick" aria-pressed="${i.status === 'done'}" aria-label="${esc(t('tickAria', i.item))}${i.status === 'done' ? t('ariaTaken') : ''}">
         <span class="check">${icon('check')}</span></button>
       <button class="row-main" data-act="edit" aria-label="${esc(t('detailsAria', i.item))}">${rowText(i)}</button>${qtyCell(i)}</div></li>`;
@@ -534,7 +537,10 @@
       <div class="segmented" role="radiogroup" aria-label="${t('theme')}">
         ${[['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]].map(([v, l]) =>
           `<button role="radio" data-theme-choice="${v}" aria-checked="${self.SpesaTheme.get() === v}">${l}</button>`).join('')}
-      </div>`;
+      </div>
+      <ul class="menu-list">
+        <li><button data-sheet="tour">${icon('help')}${t('tourAgain')}</button></li>
+      </ul>`;
   }
 
   function settingsSheet() {
@@ -553,6 +559,8 @@
         $('#sheet').innerHTML = '<div class="handle"></div>' + settingsHtml(); // redraw in the new language
         return;
       }
+      const b = e.target.closest('[data-sheet]');
+      if (b && b.dataset.sheet === 'tour') { closeSheet(); showTour(); }
     };
   }
 
@@ -591,6 +599,107 @@
       return;
     }
     try { await navigator.clipboard.writeText(url); snack(t('linkCopied')); } catch (e) { snack(url); }
+  }
+
+  /* ---------- swipe (shop) ---------- */
+  // Right: got it (or put back). Left: not there (or there after all).
+  function setMissing(id) {
+    const it = findItem(id);
+    if (!it || it.status === 'done') return;
+    const target = it.status === 'missing' ? 'open' : 'missing';
+    change(id, 'status', target);
+    snack(target === 'missing' ? t('missingSnack', it.item) : t('backOnList', it.item), t('undo'), () => change(id, 'status', it.status));
+  }
+
+  function bindSwipe() {
+    const main = $('#main');
+    let s = null;
+    let swallowClick = false;
+    const reset = (row, li) => {
+      row.style.transition = 'transform .2s';
+      row.style.transform = '';
+      setTimeout(() => { row.style.transition = ''; li.classList.remove('swipe-r', 'swipe-l', 'armed'); }, 200);
+    };
+    main.addEventListener('pointerdown', (e) => {
+      if (S.view !== 'shop' || e.button > 0) return;
+      const li = e.target.closest('li.swipeable');
+      if (!li) return;
+      s = { li, row: li.querySelector('.row'), x: e.clientX, y: e.clientY, id: e.pointerId, active: false, armed: false };
+    });
+    main.addEventListener('pointermove', (e) => {
+      if (!s || e.pointerId !== s.id) return;
+      let dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      if (!s.active) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; } // scrolling
+        if (Math.abs(dx) < 12) return;
+        s.active = true;
+        try { s.li.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      if (dx < 0 && !s.li.querySelector('.swipe-left')) dx = 0;
+      s.dx = dx;
+      s.row.style.transform = `translateX(${dx}px)`;
+      s.li.classList.toggle('swipe-r', dx > 0);
+      s.li.classList.toggle('swipe-l', dx < 0);
+      const armed = Math.abs(dx) > Math.max(80, s.li.offsetWidth * 0.3);
+      if (armed !== s.armed && armed && navigator.vibrate) navigator.vibrate(10);
+      s.armed = armed;
+      s.li.classList.toggle('armed', armed);
+    });
+    const end = (e) => {
+      if (!s || e.pointerId !== s.id) return;
+      const { li, row, active, armed, dx } = s;
+      s = null;
+      if (!active) return;
+      swallowClick = true; // the browser sends a click straight after; ignore just that one
+      setTimeout(() => { swallowClick = false; }, 60);
+      reset(row, li);
+      if (!armed || e.type === 'pointercancel') return;
+      const id = row.dataset.id;
+      if (dx > 0) tick(id, row); else setMissing(id);
+    };
+    main.addEventListener('pointerup', end);
+    main.addEventListener('pointercancel', end);
+    // A swipe must not also count as a tap on the row.
+    main.addEventListener('click', (e) => {
+      if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  }
+
+  /* ---------- tour ---------- */
+  const TOUR_KEY = 'spesa.tour';
+  function showTour() {
+    let n = 0;
+    const el = document.createElement('div');
+    el.id = 'tour';
+    el.className = 'tour';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    const done = () => { localStorage.setItem(TOUR_KEY, '1'); el.remove(); };
+    const draw = () => {
+      const steps = t('tour');
+      const st = steps[n];
+      const last = n === steps.length - 1;
+      el.innerHTML = `<div class="tour-card">
+        <div class="tour-emoji" aria-hidden="true">${st.e}</div>
+        <h2>${esc(st.h)}</h2>
+        <p>${esc(st.p)}</p>
+        <div class="tour-dots" aria-label="${esc(t('tourStep', n + 1, steps.length))}">${steps.map((x, k) => `<span class="${k === n ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="tour-actions">
+          ${last ? '<span></span>' : `<button class="btn text" data-tour="skip">${t('tourSkip')}</button>`}
+          <button class="btn filled" data-tour="next">${last ? t('tourEnd') : t('tourNext')}</button>
+        </div></div>`;
+      el.querySelector('[data-tour="next"]').focus();
+    };
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tour]');
+      if (!b) return;
+      if (b.dataset.tour === 'skip') return done();
+      if (n === t('tour').length - 1) return done();
+      n++; draw();
+    });
+    document.body.appendChild(el);
+    draw();
   }
 
   /* ---------- snackbar ---------- */
@@ -738,6 +847,7 @@
     $('#app').hidden = false;
     render();
     runSync();
+    if (!localStorage.getItem(TOUR_KEY) && !document.getElementById('tour')) showTour();
   }
 
   if ('serviceWorker' in navigator) {
@@ -746,5 +856,6 @@
   const hash = location.hash.slice(1);
   if (['shop', 'catalogue', 'history'].includes(hash)) S.view = hash;
   bind();
+  bindSwipe();
   start();
 })();

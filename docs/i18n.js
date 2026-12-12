@@ -22,6 +22,16 @@
       other: 'Altro', pcs: 'pz',
       qtyAria: (note) => (note ? 'Leggi la nota, quantità' : 'Quantità e nota'),
       hasNote: "C'è una nota", pendingDot: 'Da inviare',
+      swipeDone: 'Preso', swipeBack: 'Rimetti', swipeMissing: "Non c'è",
+      missingSnack: (n) => `${n}: non c'è`,
+      tourAgain: 'Rivedi il tour', tourSkip: 'Salta', tourNext: 'Avanti', tourEnd: 'Inizia', tourStep: (a, b) => `${a} di ${b}`,
+      tour: [
+        { e: '🛒', h: 'Benvenuto in Spesa', p: "La lista è divisa per corsie, nell'ordine dell'Aldi. Le corsie partono chiuse: tocca una corsia per aprirla." },
+        { e: '⭕', h: 'Spunta', p: 'Tocca il cerchio quando metti qualcosa nel carrello. Tocca il nome per la nota e la quantità.' },
+        { e: '👆', h: 'Scorri', p: "Scorri a destra: preso. Scorri a sinistra: non c'è." },
+        { e: '🕘', h: 'Storico', p: 'Vedi chi ha cambiato cosa. «Ripristina» annulla un errore.' },
+        { e: '⚙️', h: 'Impostazioni', p: "Lingua, tema e questo tour sono sotto l'ingranaggio, in alto." }
+      ],
       missingChip: "Non c'era", ariaTaken: ', preso', ariaInList: ', in lista',
       taken: (n) => `${n}: preso`, aisleDone: (a) => `✓ ${a} finita!`,
       backOnList: (n) => `${n}: di nuovo da comprare`, undo: 'Annulla',
@@ -77,6 +87,16 @@
       other: 'Other', pcs: 'pcs',
       qtyAria: (note) => (note ? 'Read note, quantity' : 'Quantity and note'),
       hasNote: 'Has a note', pendingDot: 'Not sent yet',
+      swipeDone: 'Got it', swipeBack: 'Put back', swipeMissing: 'Not there',
+      missingSnack: (n) => `${n}: not there`,
+      tourAgain: 'Show the tour again', tourSkip: 'Skip', tourNext: 'Next', tourEnd: "Let's go", tourStep: (a, b) => `${a} of ${b}`,
+      tour: [
+        { e: '🛒', h: 'Welcome to Spesa', p: 'The list is grouped by aisle, in Aldi walking order. Aisles start closed: tap one to open it.' },
+        { e: '⭕', h: 'Tick', p: 'Tap the circle when something goes in the trolley. Tap the name for the note and quantity.' },
+        { e: '👆', h: 'Swipe', p: 'Swipe right: got it. Swipe left: not in the shop.' },
+        { e: '🕘', h: 'History', p: 'See who changed what. Restore undoes a mistake.' },
+        { e: '⚙️', h: 'Settings', p: 'Language, theme and this tour are under the cog, at the top.' }
+      ],
       missingChip: 'Not there', ariaTaken: ', got it', ariaInList: ', on the list',
       taken: (n) => `${n}: got it`, aisleDone: (a) => `✓ ${a} done!`,
       backOnList: (n) => `${n}: back on the list`, undo: 'Undo',

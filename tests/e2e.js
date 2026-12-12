@@ -69,6 +69,14 @@ const server = http.createServer((req, res) => {
   await page.evaluate((t) => { window.__nextToken = t; }, api.issueToken('anna@example.com', 'Anna'));
   await page.click('#fakeGoogle');
   await page.waitForSelector('.aisle-head');
+  // First sign-in: a short tour, then it never shows again by itself
+  await page.waitForSelector('#tour');
+  await page.waitForTimeout(300);
+  await shot('0b-tour');
+  for (let k = 0; k < 4; k++) await page.click('[data-tour="next"]');
+  assert.strictEqual(await page.isVisible('[data-tour="skip"]'), false);
+  await page.click('[data-tour="next"]');
+  assert.strictEqual(await page.$('#tour'), null);
   const aisles = await page.$$eval('.aisle-head', (els) => els.map((e) => e.dataset.aisle));
   assert.deepStrictEqual(aisles, ['🥬 Frutta e verdura', '🧀 Latticini e banco frigo', '🍗 Carne e alternative', '🥣 Dispensa e snack', '🧺 Casa', '❄️ Surgelati (per ultimi)']);
   assert.match(await page.textContent('#subtitle'), /10 da comprare/);
@@ -148,6 +156,36 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null, null, { timeout: 5000 });
   assert.strictEqual(api.sheets.list.data[1][5], 'done');
   assert.strictEqual(api.sheets.list.data[2][5], 'done');
+
+  // 6b. Swipe: left = not there, right = got it
+  const swipe = async (sel, dir, name, dist = 160) => {
+    await page.waitForFunction(() => document.querySelector('#syncBtn .badge') === null);
+    await page.waitForTimeout(300);
+    await page.locator(sel).scrollIntoViewIfNeeded();
+    const b = await page.locator(sel).boundingBox();
+    const x0 = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    for (let k = 1; k <= 8; k++) await page.mouse.move(x0 + dir * k * dist / 8, y);
+    if (name) await shot(name);
+    await page.mouse.up();
+  };
+  await swipe('.row[data-id="37"]', -1, '3b-swipe-left');
+  await page.waitForFunction(() => document.querySelector('.row[data-id="37"].is-missing'));
+  assert.strictEqual(await page.isVisible('#sheet'), false); // a swipe is not a tap
+  await swipe('.row[data-id="39"]', 1, '3c-swipe-right');
+  await page.waitForFunction(() => !document.querySelector('.aisle .row[data-id="39"]:not(.is-done)'));
+  for (let i = 0; i < 50 && api.sheets.list.data[9][5] !== 'done'; i++) await page.waitForTimeout(100);
+  assert.deepStrictEqual([api.sheets.list.data[8][5], api.sheets.list.data[9][5]], ['missing', 'done']);
+  // A short drag does nothing
+  await swipe('.row[data-id="44"]', 1, null, 50);
+  await page.waitForTimeout(300);
+  await page.click('.row[data-id="44"] .row-main'); // a tap right after a swipe still works
+  await page.waitForSelector('#sheet');
+  await page.mouse.click(180, 30);
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+  assert.strictEqual(api.sheets.list.data[11][5], 'open');
+  assert.strictEqual(await page.isVisible('#sheet'), false);
 
   // 7. Catalogue: re-add Sale, add a new item through search
   await page.click('.nav-item[data-view="catalogue"]');
@@ -247,6 +285,13 @@ const server = http.createServer((req, res) => {
   await page.click('[data-lang-choice="it"]');
   assert.match(await page.textContent('.nav-item[data-view="shop"]'), /Spesa/);
   await page.mouse.click(180, 30);
+
+  // 10c. The tour can be shown again from the cog
+  await page.click('#settingsBtn');
+  await page.click('[data-sheet="tour"]');
+  await page.waitForSelector('#tour');
+  await page.click('[data-tour="skip"]');
+  assert.strictEqual(await page.$('#tour'), null);
 
   // 11. Automatic theme follows the phone
   if (SHOTS) {

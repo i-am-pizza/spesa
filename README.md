@@ -36,11 +36,13 @@ Phone (Spesa app, GitHub Pages)  <-->  Apps Script web app  <-->  Google Sheet "
   rest of the row for the note, quantity and "Non c'è" ("Salva" saves; the
   panel never ticks). Ticked items go to
   "Nel carrello" at the bottom, with Annulla to undo.
+  Swipe a row right for "got it", left for "Non c'è".
 * **Catalogo:** every item. Tap the circle to put it on the list or take it
   off. Search, or add a new item ("Nuovo").
 * **Storico:** who changed what, and when. "Ripristina" puts back the latest
   change to an item (for example, something ticked by mistake).
-* **Settings (cog, top right):** language (Italiano or English) and theme.
+* **Settings (cog, top right):** language (Italiano or English), theme, and the
+  short tour (shown once after first sign-in).
 * **Profile (your initial):** your email, share the app link, sign out.
 
 ## Setup (one time)
